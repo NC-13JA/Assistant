@@ -1,6 +1,9 @@
 package com.yourname.assistant
 
 import android.app.Service
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -22,6 +25,10 @@ class UltronOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel("ultron_overlay", "ULTRON floating assistant", NotificationManager.IMPORTANCE_LOW))
+        val notification = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "ultron_overlay") else Notification.Builder(this)
+        startForeground(732, notification.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("ULTRON").setContentText("Floating assistant is active").setOngoing(true).build())
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         val view = TextView(this).apply {
