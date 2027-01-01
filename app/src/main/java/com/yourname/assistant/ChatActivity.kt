@@ -318,7 +318,7 @@ class ChatActivity : Activity() {
     }
 
     private fun sendMessage() {
-        val prompt = messageInput.text.toString().trim()
+        val prompt = messageInput.text.toString().trim().ifBlank { if (pendingScreenshot != null) getString(R.string.ultron_screen_prompt) else "" }
         if (prompt.isBlank() || busy) return
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
