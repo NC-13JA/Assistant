@@ -2,6 +2,11 @@ package com.yourname.assistant
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.graphics.Color
 import android.os.Bundle
@@ -58,6 +63,7 @@ class ChatActivity : Activity() {
     private lateinit var scroll: ScrollView
     private var busy = false
     private var pendingScreenshot: String? = null
+    private val PICK_MODEL_FILE = 4107
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,11 +139,14 @@ class ChatActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val save = button(getString(R.string.chat_save_key))
         val discover = button(getString(R.string.chat_fetch_models))
-        actions.addView(save, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
-        actions.addView(discover, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+        val browse = button(getString(R.string.ollama_browse_model))
+        actions.addView(save, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
+        actions.addView(discover, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        actions.addView(browse, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         save.setOnClickListener { if (currentProvider().id == "ollama") status.text = getString(R.string.ollama_no_key_needed) else saveKey() }
         discover.setOnClickListener { fetchModels() }
+        browse.setOnClickListener { openModelFilePicker() }
 
         providerSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -349,6 +358,99 @@ class ChatActivity : Activity() {
         }
     }
 
+    private fun openModelFilePicker() {
+        if (currentProvider().id != "ollama") {
+            status.text = getString(R.string.ollama_browse_only_local)
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(intent, PICK_MODEL_FILE)
+        } catch (e: Exception) {
+            status.text = getString(R.string.ollama_picker_failed, e.message ?: "file picker unavailable")
+        }
+    }
+
+    @Deprecated("Legacy result API retained for compatibility with the current Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_MODEL_FILE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val name = queryDisplayName(uri) ?: "local-model.gguf"
+        if (!name.lowercase().endsWith(".gguf")) {
+            status.text = getString(R.string.ollama_gguf_required)
+            return
+        }
+        importGgufModel(uri, name)
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun importGgufModel(uri: Uri, fileName: String) {
+        val safeBase = fileName.removeSuffix(".gguf").lowercase()
+            .replace(Regex("[^a-z0-9._-]+"), "-").trim('-', '.', '_')
+            .take(48).ifBlank { "local-model" }
+        val modelName = "ultron-$safeBase:latest"
+        setBusy(true, getString(R.string.ollama_copying_model, fileName))
+        worker.execute {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, "ultron-$safeBase.gguf")
+                    put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ULTRON")
+                }
+                val destination = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create a file in Downloads/ULTRON")
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Cannot read the selected file")
+                val output = contentResolver.openOutputStream(destination, "w")
+                    ?: throw IllegalStateException("Cannot write the model file")
+                input.use { source ->
+                    output.use { target ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            target.write(buffer, 0, count)
+                        }
+                        target.flush()
+                    }
+                }
+                val modelPath = "/storage/emulated/0/Download/ULTRON/ultron-$safeBase.gguf"
+                val body = JSONObject().put("name", modelName)
+                    .put("modelfile", "FROM $modelPath").put("stream", false)
+                val response = requestOllama("/api/create", body, 6 * 60 * 60 * 1000)
+                val error = response.optString("error")
+                if (error.isNotBlank()) throw IllegalStateException(error)
+                runOnUiThread {
+                    val prefs = getSharedPreferences("assistant_chat", MODE_PRIVATE)
+                    val cached = try {
+                        val arr = JSONArray(prefs.getString("models_ollama", "[]"))
+                        (0 until arr.length()).map { arr.optString(it) }
+                    } catch (_: Exception) { emptyList() }
+                    val names = (cached + modelName).distinct()
+                    prefs.edit().putString("models_ollama", JSONArray(names).toString())
+                        .putString("model_ollama", modelName).apply()
+                    setModelOptions(names, modelName)
+                    setBusy(false, getString(R.string.ollama_model_imported, modelName))
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    setBusy(false, getString(R.string.ollama_import_failed, e.message ?: "unknown error"))
+                }
+            }
+        }
+    }
+
     private fun captureCurrentScreen() {
         status.text = getString(R.string.ultron_screen_capturing)
         UltronScreenAccessibilityService.capture { image ->
@@ -430,12 +532,12 @@ class ChatActivity : Activity() {
      * configurations handle localhost differently from the numeric loopback.
      * No external host or network is used.
      */
-    private fun requestOllama(path: String, body: JSONObject?): JSONObject {
+    private fun requestOllama(path: String, body: JSONObject?, readTimeoutMs: Int = 45000): JSONObject {
         val hosts = listOf("http://127.0.0.1:11434", "http://localhost:11434")
         var lastError: Exception? = null
         for (host in hosts) {
             try {
-                return request(host + path, "", body)
+                return request(host + path, "", body, readTimeoutMs)
             } catch (e: Exception) {
                 lastError = e
             }
@@ -447,11 +549,11 @@ class ChatActivity : Activity() {
         )
     }
 
-    private fun request(url: String, apiKey: String, body: JSONObject?): JSONObject {
+    private fun request(url: String, apiKey: String, body: JSONObject?, readTimeoutMs: Int = 45000): JSONObject {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.requestMethod = if (body == null) "GET" else "POST"
         connection.connectTimeout = 20000
-        connection.readTimeout = 45000
+        connection.readTimeout = readTimeoutMs
         if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $apiKey")
         connection.setRequestProperty("Content-Type", "application/json")
         if (body != null) {
