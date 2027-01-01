@@ -279,30 +279,53 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         worker.execute {
             try {
                 val prefs = getSharedPreferences("assistant_chat", MODE_PRIVATE)
-                val provider = prefs.getInt("provider_index", 0).coerceIn(0, 2)
-                val ids = listOf("groq", "gemini", "xai")
-                val bases = listOf("https://api.groq.com/openai/v1", "https://generativelanguage.googleapis.com/v1beta/openai", "https://api.x.ai/v1")
+                val provider = prefs.getInt("provider_index", 0).coerceIn(0, 3)
+                val ids = listOf("groq", "gemini", "xai", "ollama")
+                val bases = listOf(
+                    "https://api.groq.com/openai/v1",
+                    "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "https://api.x.ai/v1",
+                    "http://127.0.0.1:11434"
+                )
                 val id = ids[provider]
-                val model = prefs.getString("model_$id", null).orEmpty().ifBlank { if (id == "groq") "llama-3.3-70b-versatile" else "" }
+                val local = id == "ollama"
+                val model = prefs.getString("model_$id", null).orEmpty()
+                    .ifBlank { if (id == "groq") "llama-3.3-70b-versatile" else if (local) "jarvis-direct:latest" else "" }
                 val key = SecureKeyStore.get(this, id).orEmpty()
-                if (key.isBlank() || model.isBlank()) throw IllegalStateException("Configure an API key and model in Assistant Chat.")
-                val languageRule = if (isArabic(prompt)) "The user is speaking Arabic. You MUST answer entirely in clear natural Arabic. Do not switch to English unless explicitly asked." else "Reply in the language used by the user."
-                val body = JSONObject().put("model", model).put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "You are Ultron, a helpful voice assistant. $languageRule Be concise and useful."))
-                    .put(JSONObject().put("role", "user").put("content", prompt)))
-                val conn = URL(bases[provider] + "/chat/completions").openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"; conn.connectTimeout = 18000; conn.readTimeout = 45000
-                conn.setRequestProperty("Authorization", "Bearer $key")
-                conn.setRequestProperty("Content-Type", "application/json"); conn.doOutput = true
+                if (model.isBlank() || (!local && key.isBlank())) {
+                    throw IllegalStateException("Configure your AI provider in Assistant Chat.")
+                }
+                val languageRule = if (isArabic(prompt))
+                    "The user is speaking Arabic. Answer entirely in clear natural Arabic."
+                else "Reply in the language used by the user."
+                val messages = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", "You are ULTRON, a helpful voice assistant. $languageRule Be concise and useful."))
+                    .put(JSONObject().put("role", "user").put("content", prompt))
+                val body = JSONObject().put("model", model).put("messages", messages)
+                if (local) body.put("stream", false)
+                val endpoint = bases[provider] + if (local) "/api/chat" else "/chat/completions"
+                val conn = URL(endpoint).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.connectTimeout = 18000
+                conn.readTimeout = 120000
+                if (key.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $key")
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.doOutput = true
                 conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = conn.responseCode
-                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
                 conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val parsed = JSONObject(raw)\n                val answer = if (local) parsed.getJSONObject("message").getString("content") else parsed.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                if (code !in 200..299) throw IllegalStateException("HTTP $code: " + raw.take(300))
+                val parsed = JSONObject(raw)
+                val answer = if (local) parsed.getJSONObject("message").getString("content")
+                    else parsed.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                 handler.post { say(answer) }
             } catch (e: Exception) {
-                handler.post { say(if (isArabic(prompt)) "حدث خطأ أثناء تنفيذ الطلب: ${e.message ?: "فشل الاتصال"}" else "Request failed: ${e.message ?: "network error"}") }
+                handler.post {
+                    say(if (isArabic(prompt)) "حدث خطأ أثناء تنفيذ الطلب: ${e.message ?: "فشل الاتصال"}"
+                        else "Request failed: ${e.message ?: "network error"}")
+                }
             }
         }
     }
