@@ -225,6 +225,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             awake = false
             stopped = true
             recognizer?.cancel()
+            publish(if (isArabic(spoken)) "جارٍ فتح $target" else "Opening $target", 0f)
             startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             stopSelf()
         } catch (_: Exception) {
