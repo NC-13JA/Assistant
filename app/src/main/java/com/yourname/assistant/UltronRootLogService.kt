@@ -19,6 +19,7 @@ class UltronRootLogService : Service() {
     private var process: Process? = null
     private var worker: Thread? = null
     private val active = AtomicBoolean(false)
+    @Volatile private var lastAlertAt = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -34,6 +35,19 @@ class UltronRootLogService : Service() {
                     val file=File(filesDir,"ultron-device.log")
                     lines.forEach { line ->
                         if (!active.get()) return@forEach
+                        if (line.contains("FATAL EXCEPTION", true) || line.contains("ANR in", true) || line.contains("Fatal signal", true)) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastAlertAt > 30_000L) {
+                                lastAlertAt = now
+                                val nm = getSystemService(NotificationManager::class.java)
+                                val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, "ultron_root_logs") else Notification.Builder(this)
+                                nm.notify(734, builder.setSmallIcon(android.R.drawable.ic_dialog_alert)
+                                    .setContentTitle("ULTRON detected a device error")
+                                    .setContentText(line.take(180))
+                                    .setStyle(Notification.BigTextStyle().bigText(line.take(1000)))
+                                    .setAutoCancel(true).build())
+                            }
+                        }
                         try {
                             if (file.exists() && file.length()>4L*1024*1024) {
                                 val old=File(filesDir,"ultron-device.previous.log")
