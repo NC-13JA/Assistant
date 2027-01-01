@@ -83,4 +83,11 @@
     <string name="ultron_root_logs_toggle">Root diagnostics toggle requested. Grant Magisk permission when prompted.</string>
     <string name="ultron_overlay_analyze">Analyze current screen</string>
     <string name="ultron_overlay_hide">Close floating assistant</string>
+    <string name="ollama_browse_model">Browse file</string>
+    <string name="ollama_browse_only_local">Choose Ollama as the provider to import a local GGUF file.</string>
+    <string name="ollama_picker_failed">Could not open file picker: %1$s</string>
+    <string name="ollama_gguf_required">Select a model file with the .gguf extension.</string>
+    <string name="ollama_copying_model">Copying model file: %1$s</string>
+    <string name="ollama_model_imported">Model imported and selected: %1$s</string>
+    <string name="ollama_import_failed">Model import failed: %1$s. Check that Termux Ollama can read shared Downloads storage.</string>
 </resources>
