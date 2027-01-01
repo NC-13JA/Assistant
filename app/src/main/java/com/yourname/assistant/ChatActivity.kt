@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -20,16 +21,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 
-private data class AiProvider(val id: String, val title: String, val base: String, val defaultModel: String) {
+private data class AiProvider(
+    val id: String,
+    val titleRes: Int,
+    val base: String,
+    val defaultModel: String
+) {
     fun chatUrl() = "$base/chat/completions"
     fun modelsUrl() = "$base/models"
 }
 
 class ChatActivity : Activity() {
     private val providers = listOf(
-        AiProvider("groq", "Groq", "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-        AiProvider("gemini", "Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.0-flash"),
-        AiProvider("xai", "xAI Grok", "https://api.x.ai/v1", "grok-2-latest")
+        AiProvider("groq", R.string.provider_groq, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
+        AiProvider("gemini", R.string.provider_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-helium"),
+        AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", "")
     )
     private val worker = Executors.newSingleThreadExecutor()
     private val history = JSONArray()
@@ -42,16 +48,13 @@ class ChatActivity : Activity() {
     private lateinit var scroll: ScrollView
     private var busy = false
 
-    private val arabic get() = resources.configuration.locales[0].language == "ar"
-    private fun s(ar: String, en: String) = if (arabic) ar else en
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.rgb(5, 13, 25)
         window.navigationBarColor = Color.rgb(5, 13, 25)
         buildScreen()
         loadProviderSettings()
-        addBubble(s("مرحباً! اختر مزوّد الذكاء الاصطناعي وأدخل مفتاح API الخاص بك لبدء المحادثة.", "Hello! Choose an AI provider and enter your API key to start chatting."), false)
+        showWelcome()
     }
 
     private fun buildScreen() {
@@ -61,50 +64,75 @@ class ChatActivity : Activity() {
             setBackgroundColor(Color.rgb(5, 13, 25))
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         }
+        val heading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         val title = TextView(this).apply {
-            text = s("محادثة المساعد", "Assistant Chat")
+            text = getString(R.string.chat_title)
             textSize = 23f
             setTextColor(Color.rgb(75, 220, 255))
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
-        root.addView(title)
+        heading.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        val clear = button(getString(R.string.chat_clear))
+        heading.addView(clear, LinearLayout.LayoutParams(dp(78), dp(40)))
+        clear.setOnClickListener { clearConversation() }
+        root.addView(heading)
+
         status = TextView(this).apply {
-            text = s("المفتاح يُحفظ مشفّراً على هذا الجهاز.", "Your key is encrypted and stored on this device.")
+            text = getString(R.string.chat_key_storage)
             textSize = 12f
             setTextColor(Color.LTGRAY)
             setPadding(0, dp(4), 0, dp(10))
         }
         root.addView(status)
         providerSpinner = Spinner(this)
-        providerSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, providers.map { it.title })
+        providerSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            providers.map { getString(it.titleRes) }
+        )
         root.addView(providerSpinner, LinearLayout.LayoutParams(-1, dp(46)))
-        modelInput = field(s("اسم النموذج", "Model name"), false)
+        modelInput = field(getString(R.string.chat_model_hint), false)
         root.addView(modelInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
-        keyInput = field(s("مفتاح API", "API key"), true)
+        keyInput = field(getString(R.string.chat_api_key_hint), true)
         keyInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         root.addView(keyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
+
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val save = button(s("حفظ المفتاح", "Save key"))
-        val discover = button(s("جلب النماذج", "Fetch models"))
+        val save = button(getString(R.string.chat_save_key))
+        val discover = button(getString(R.string.chat_fetch_models))
         actions.addView(save, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
         actions.addView(discover, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         save.setOnClickListener { saveKey() }
         discover.setOnClickListener { fetchModels() }
-        providerSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                modelInput.setText(providers[position].defaultModel)
-                keyInput.setText(SecureKeyStore.get(this@ChatActivity, providers[position].id))
+
+        providerSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val provider = providers[position]
+                val savedModel = getPreferences(MODE_PRIVATE).getString("model_" + provider.id, null)
+                modelInput.setText(savedModel ?: provider.defaultModel)
+                keyInput.setText(SecureKeyStore.get(this@ChatActivity, provider.id))
             }
         }
+
         scroll = ScrollView(this).apply { isFillViewport = true }
-        transcript = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(10), 0, dp(10)) }
+        transcript = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+        }
         scroll.addView(transcript)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(8) })
-        val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         messageInput = EditText(this).apply {
-            hint = s("اكتب رسالتك...", "Write a message...")
+            hint = getString(R.string.chat_message_hint)
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             textSize = 14f
@@ -114,7 +142,7 @@ class ChatActivity : Activity() {
             background = panel()
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         }
-        val send = button(s("إرسال", "Send"))
+        val send = button(getString(R.string.chat_send))
         composer.addView(messageInput, LinearLayout.LayoutParams(0, -2, 1f))
         composer.addView(send, LinearLayout.LayoutParams(dp(82), dp(48)).apply { marginStart = dp(8) })
         root.addView(composer)
@@ -151,17 +179,30 @@ class ChatActivity : Activity() {
     private fun loadProviderSettings() {
         val selected = getPreferences(MODE_PRIVATE).getInt("provider_index", 0).coerceIn(providers.indices)
         providerSpinner.setSelection(selected)
-        modelInput.setText(getPreferences(MODE_PRIVATE).getString("model_" + providers[selected].id, providers[selected].defaultModel))
-        keyInput.setText(SecureKeyStore.get(this, providers[selected].id))
+        val provider = providers[selected]
+        modelInput.setText(getPreferences(MODE_PRIVATE).getString("model_" + provider.id, provider.defaultModel))
+        keyInput.setText(SecureKeyStore.get(this, provider.id))
     }
 
     private fun currentProvider() = providers[providerSpinner.selectedItemPosition.coerceIn(providers.indices)]
+
+    private fun showWelcome() {
+        addBubble(getString(R.string.chat_welcome), false)
+    }
+
+    private fun clearConversation() {
+        if (busy) return
+        history.clear()
+        transcript.removeAllViews()
+        showWelcome()
+        status.text = getString(R.string.chat_key_storage)
+    }
 
     private fun saveKey() {
         val provider = currentProvider()
         val key = keyInput.text.toString().trim()
         if (key.isBlank()) {
-            status.text = s("أدخل مفتاح API أولاً.", "Enter an API key first.")
+            status.text = getString(R.string.chat_enter_key)
             return
         }
         try {
@@ -170,32 +211,47 @@ class ChatActivity : Activity() {
                 .putInt("provider_index", providerSpinner.selectedItemPosition)
                 .putString("model_" + provider.id, modelInput.text.toString().trim())
                 .apply()
-            status.text = s("تم حفظ المفتاح مشفّراً.", "API key saved with encryption.")
-            Toast.makeText(this, s("تم الحفظ", "Saved"), Toast.LENGTH_SHORT).show()
+            status.text = getString(R.string.chat_key_saved)
+            Toast.makeText(this, R.string.chat_saved_toast, Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            status.text = s("تعذّر حفظ المفتاح: ", "Could not save key: ") + (e.message ?: "error")
+            status.text = getString(R.string.chat_save_failed, e.message ?: "error")
         }
     }
 
     private fun fetchModels() {
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
-        if (key.isBlank()) { status.text = s("أدخل المفتاح أولاً.", "Enter the API key first."); return }
-        setBusy(true, s("جارٍ جلب النماذج...", "Fetching available models..."))
+        if (key.isBlank()) {
+            status.text = getString(R.string.chat_enter_key)
+            return
+        }
+        setBusy(true, getString(R.string.chat_fetching_models))
         worker.execute {
             try {
                 val response = request(provider.modelsUrl(), key, null)
-                val data = response.optJSONArray("data") ?: JSONArray()
-                val names = (0 until data.length()).mapNotNull { data.optJSONObject(it)?.optString("id") }.filter { it.isNotBlank() }
+                val data = response.optJSONArray("data")
+                    ?: response.optJSONArray("models")
+                    ?: JSONArray()
+                val names = (0 until data.length())
+                    .mapNotNull { data.optJSONObject(it)?.optString("id") }
+                    .filter { it.isNotBlank() }
                 runOnUiThread {
-                    setBusy(false, if (names.isEmpty()) s("لم يُرجع المزود قائمة نماذج؛ أدخل اسم النموذج يدوياً.", "Provider returned no model list; enter a model name manually.") else s("تم العثور على ${names.size} نموذجاً.", "Found ${names.size} models."))
-                    if (names.isNotEmpty()) {
-                        val chosen = names.firstOrNull { it == modelInput.text.toString() } ?: names.first()
+                    if (names.isEmpty()) {
+                        setBusy(false, getString(R.string.chat_models_empty))
+                    } else {
+                        val current = modelInput.text.toString().trim()
+                        val chosen = names.firstOrNull { it == current } ?: names.first()
                         modelInput.setText(chosen)
+                        getPreferences(MODE_PRIVATE).edit()
+                            .putString("model_" + provider.id, chosen)
+                            .apply()
+                        setBusy(false, getString(R.string.chat_models_found, names.size, chosen))
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread { setBusy(false, s("فشل جلب النماذج: ", "Model discovery failed: ") + (e.message ?: "network error")) }
+                runOnUiThread {
+                    setBusy(false, getString(R.string.chat_models_failed, e.message ?: "network error"))
+                }
             }
         }
     }
@@ -206,24 +262,36 @@ class ChatActivity : Activity() {
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
         val model = modelInput.text.toString().trim().ifBlank { provider.defaultModel }
-        if (key.isBlank()) { status.text = s("احفظ مفتاح API أولاً.", "Save an API key first."); return }
+        if (key.isBlank()) {
+            status.text = getString(R.string.chat_save_key_first)
+            return
+        }
         if (SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
-        getPreferences(MODE_PRIVATE).edit().putInt("provider_index", providerSpinner.selectedItemPosition).putString("model_" + provider.id, model).apply()
+        getPreferences(MODE_PRIVATE).edit()
+            .putInt("provider_index", providerSpinner.selectedItemPosition)
+            .putString("model_" + provider.id, model)
+            .apply()
         messageInput.setText("")
         addBubble(prompt, true)
         history.put(JSONObject().put("role", "user").put("content", prompt))
-        setBusy(true, s("يفكر...", "Thinking..."))
+        setBusy(true, getString(R.string.chat_thinking))
         worker.execute {
             try {
                 val body = JSONObject().put("model", model).put("messages", history)
                     .put("temperature", 0.7).put("stream", false)
                 val response = request(provider.chatUrl(), key, body)
-                val answer = response.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                val answer = response.getJSONArray("choices").getJSONObject(0)
+                    .getJSONObject("message").getString("content")
                 history.put(JSONObject().put("role", "assistant").put("content", answer))
-                runOnUiThread { addBubble(answer, false); setBusy(false, s("متصل · ${provider.title}", "Connected · ${provider.title}")) }
+                runOnUiThread {
+                    addBubble(answer, false)
+                    setBusy(false, getString(R.string.chat_connected, getString(provider.titleRes)))
+                }
             } catch (e: Exception) {
                 if (history.length() > 0) history.remove(history.length() - 1)
-                runOnUiThread { setBusy(false, s("حدث خطأ: ", "Request failed: ") + (e.message ?: "unknown error")) }
+                runOnUiThread {
+                    setBusy(false, getString(R.string.chat_request_failed, e.message ?: "unknown error"))
+                }
             }
         }
     }
@@ -244,7 +312,11 @@ class ChatActivity : Activity() {
         val text = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
         connection.disconnect()
         if (code !in 200..299) {
-            val message = try { JSONObject(text).optJSONObject("error")?.optString("message") } catch (_: Exception) { null }
+            val message = try {
+                JSONObject(text).optJSONObject("error")?.optString("message")
+            } catch (_: Exception) {
+                null
+            }
             throw IllegalStateException("HTTP $code: " + (message?.takeIf { it.isNotBlank() } ?: text.take(500)))
         }
         return JSONObject(text)
@@ -265,7 +337,12 @@ class ChatActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (user) Gravity.END else Gravity.START
-            addView(bubble, LinearLayout.LayoutParams(-2, -2).apply { width = (resources.displayMetrics.widthPixels * .78f).toInt() })
+            addView(
+                bubble,
+                LinearLayout.LayoutParams(-2, -2).apply {
+                    width = (resources.displayMetrics.widthPixels * .78f).toInt()
+                }
+            )
         }
         transcript.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
@@ -277,7 +354,11 @@ class ChatActivity : Activity() {
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    override fun onDestroy() { worker.shutdownNow(); super.onDestroy() }
+
+    override fun onDestroy() {
+        worker.shutdownNow()
+        super.onDestroy()
+    }
 }
 
 private object SecureKeyStore {
@@ -303,15 +384,23 @@ private object SecureKeyStore {
             val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(javax.crypto.Cipher.DECRYPT_MODE, getOrCreateKey(), javax.crypto.spec.GCMParameterSpec(128, iv))
             String(cipher.doFinal(encrypted), Charsets.UTF_8)
-        } catch (_: Exception) { null }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun getOrCreateKey(): java.security.Key {
         val store = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val existing = store.getKey(alias, null)
         if (existing != null) return existing
-        val generator = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        val spec = android.security.keystore.KeyGenParameterSpec.Builder(alias, android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore"
+        )
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            alias,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        )
             .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
             .setRandomizedEncryptionRequired(true)
