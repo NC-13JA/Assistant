@@ -22,6 +22,8 @@ gradle assembleDebug
 
 APK output: `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions uploads the APK artifact after a successful build.
 
+For persistent GitHub Actions signing, configure these repository secrets using the existing keystore and credentials: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. The workflow validates the keystore, alias, and private-key password before building, then verifies that the APK signature matches that alias. Main-branch builds fail on invalid signing configuration; non-main builds can use Gradle's default debug key.
+
 ## Default launcher
 Install the APK, tap **Set as default launcher**, and choose Assistant. The Home app can also be changed from Android Settings.
 
