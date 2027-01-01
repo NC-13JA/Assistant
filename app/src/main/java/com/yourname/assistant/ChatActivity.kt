@@ -34,9 +34,16 @@ private data class AiProvider(
 class ChatActivity : Activity() {
     private val providers = listOf(
         AiProvider("groq", R.string.provider_groq, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
-        AiProvider("gemini", R.string.provider_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-helium"),
+        AiProvider("gemini", R.string.provider_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", ""),
         AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", "")
     )
+    private val nonChatHints = listOf(
+        "whisper", "tts", "orpheus", "guard", "embed",
+        "moderation", "transcri", "speech", "image", "rerank"
+    )
+
+    private fun isChatModel(id: String) = nonChatHints.none { id.lowercase().contains(it) }
+
     private val worker = Executors.newSingleThreadExecutor()
     private var history = JSONArray()
     private lateinit var providerSpinner: Spinner
@@ -234,7 +241,7 @@ class ChatActivity : Activity() {
                     ?: JSONArray()
                 val names = (0 until data.length())
                     .mapNotNull { data.optJSONObject(it)?.optString("id") }
-                    .filter { it.isNotBlank() }
+                    .filter { it.isNotBlank() && isChatModel(it) }
                 runOnUiThread {
                     if (names.isEmpty()) {
                         setBusy(false, getString(R.string.chat_models_empty))
@@ -261,7 +268,11 @@ class ChatActivity : Activity() {
         if (prompt.isBlank() || busy) return
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
-        val model = modelInput.text.toString().trim().ifBlank { provider.defaultModel }
+        val model = modelInput.text.toString().trim()
+        if (model.isBlank()) {
+            status.text = getString(R.string.chat_pick_model)
+            return
+        }
         if (key.isBlank()) {
             status.text = getString(R.string.chat_save_key_first)
             return
@@ -272,12 +283,17 @@ class ChatActivity : Activity() {
             .putString("model_" + provider.id, model)
             .apply()
         messageInput.setText("")
-        addBubble(prompt, true)
+        val userBubble = addBubble(prompt, true)
         history.put(JSONObject().put("role", "user").put("content", prompt))
         setBusy(true, getString(R.string.chat_thinking))
         worker.execute {
             try {
-                val body = JSONObject().put("model", model).put("messages", history)
+                val recentMessages = JSONArray()
+                val firstMessage = (history.length() - 20).coerceAtLeast(0)
+                for (index in firstMessage until history.length()) {
+                    recentMessages.put(history.getJSONObject(index))
+                }
+                val body = JSONObject().put("model", model).put("messages", recentMessages)
                     .put("temperature", 0.7).put("stream", false)
                 val response = request(provider.chatUrl(), key, body)
                 val answer = response.getJSONArray("choices").getJSONObject(0)
@@ -290,6 +306,7 @@ class ChatActivity : Activity() {
             } catch (e: Exception) {
                 if (history.length() > 0) history.remove(history.length() - 1)
                 runOnUiThread {
+                    transcript.removeView(userBubble)
                     setBusy(false, getString(R.string.chat_request_failed, e.message ?: "unknown error"))
                 }
             }
@@ -322,7 +339,7 @@ class ChatActivity : Activity() {
         return JSONObject(text)
     }
 
-    private fun addBubble(message: String, user: Boolean) {
+    private fun addBubble(message: String, user: Boolean): LinearLayout {
         val bubble = TextView(this).apply {
             text = message
             textSize = 14f
@@ -346,6 +363,7 @@ class ChatActivity : Activity() {
         }
         transcript.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        return row
     }
 
     private fun setBusy(value: Boolean, message: String) {
