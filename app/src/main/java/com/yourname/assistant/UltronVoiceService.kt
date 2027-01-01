@@ -51,21 +51,21 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Waiting for “Ultron”"))
         tts = TextToSpeech(this, this)
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            publish("Speech recognition unavailable", 0f)
-            stopSelf()
-            return
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+            listen()
+        } else {
+            publish("Speech recognition unavailable — retrying…", 0f)
+            scheduleListen(recreateRecognizer = true)
         }
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
-        listen()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             stopUltron()
-            return START_STICKY
+            return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun createChannel() {
@@ -92,6 +92,14 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun listen() {
         if (stopped || busy || listening) return
+        if (recognizer == null) {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                publish("Speech recognition unavailable — retrying…", 0f)
+                scheduleListen(recreateRecognizer = true)
+                return
+            }
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+        }
         listening = true
         val language = if (Locale.getDefault().language == "ar") "ar-SA" else Locale.getDefault().toLanguageTag()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -123,6 +131,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             retryPending = false
             if (stopped) return@postDelayed
             if (recreateRecognizer) {
+                try { recognizer?.cancel() } catch (_: Exception) { }
                 try { recognizer?.destroy() } catch (_: Exception) { }
                 recognizer = if (SpeechRecognizer.isRecognitionAvailable(this)) {
                     SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
