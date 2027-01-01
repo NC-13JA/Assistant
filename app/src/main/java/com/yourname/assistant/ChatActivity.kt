@@ -47,7 +47,7 @@ class ChatActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var history = JSONArray()
     private lateinit var providerSpinner: Spinner
-    private lateinit var modelInput: EditText
+    private lateinit var modelSpinner: Spinner
     private lateinit var keyInput: EditText
     private lateinit var messageInput: EditText
     private lateinit var transcript: LinearLayout
@@ -101,8 +101,9 @@ class ChatActivity : Activity() {
             providers.map { getString(it.titleRes) }
         )
         root.addView(providerSpinner, LinearLayout.LayoutParams(-1, dp(46)))
-        modelInput = field(getString(R.string.chat_model_hint), false)
-        root.addView(modelInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
+        modelSpinner = Spinner(this)
+        root.addView(modelSpinner, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
+        setModelOptions(emptyList(), null)
         keyInput = field(getString(R.string.chat_api_key_hint), true)
         keyInput.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         root.addView(keyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(7) })
@@ -121,7 +122,7 @@ class ChatActivity : Activity() {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val provider = providers[position]
                 val savedModel = getSharedPreferences("assistant_chat", MODE_PRIVATE).getString("model_" + provider.id, null)
-                modelInput.setText(savedModel ?: provider.defaultModel)
+                loadModelsFor(provider)
                 keyInput.setText(SecureKeyStore.get(this@ChatActivity, provider.id))
             }
         }
@@ -187,11 +188,41 @@ class ChatActivity : Activity() {
         val selected = getSharedPreferences("assistant_chat", MODE_PRIVATE).getInt("provider_index", 0).coerceIn(providers.indices)
         providerSpinner.setSelection(selected)
         val provider = providers[selected]
-        modelInput.setText(getSharedPreferences("assistant_chat", MODE_PRIVATE).getString("model_" + provider.id, provider.defaultModel))
         keyInput.setText(SecureKeyStore.get(this, provider.id))
     }
 
     private fun currentProvider() = providers[providerSpinner.selectedItemPosition.coerceIn(providers.indices)]
+
+
+    private fun selectedModel(): String = modelSpinner.selectedItem?.toString()?.trim().orEmpty()
+
+    private fun loadModelsFor(provider: AiProvider) {
+        val prefs = getSharedPreferences("assistant_chat", MODE_PRIVATE)
+        val cached = try {
+            val json = JSONArray(prefs.getString("models_" + provider.id, "[]"))
+            (0 until json.length()).mapNotNull { json.optString(it).takeIf { value -> value.isNotBlank() } }
+        } catch (_: Exception) { emptyList() }
+        val saved = prefs.getString("model_" + provider.id, provider.defaultModel)
+        setModelOptions(cached, saved)
+    }
+
+    private fun setModelOptions(models: List<String>, selected: String?) {
+        val options = if (models.isNotEmpty()) models else listOf(selected?.takeIf { it.isNotBlank() } ?: getString(R.string.chat_fetch_models))
+        val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, options).apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+        modelSpinner.adapter = adapter
+        modelSpinner.setSelection(options.indexOf(selected).takeIf { it >= 0 } ?: 0)
+        modelSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (models.isNotEmpty()) {
+                    getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
+                        .putString("model_" + currentProvider().id, options[position]).apply()
+                }
+            }
+        }
+    }
 
     private fun showWelcome() {
         addBubble(getString(R.string.chat_welcome), false)
@@ -216,7 +247,7 @@ class ChatActivity : Activity() {
             SecureKeyStore.put(this, provider.id, key)
             getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
                 .putInt("provider_index", providerSpinner.selectedItemPosition)
-                .putString("model_" + provider.id, modelInput.text.toString().trim())
+                .putString("model_" + provider.id, selectedModel())
                 .apply()
             status.text = getString(R.string.chat_key_saved)
             Toast.makeText(this, R.string.chat_saved_toast, Toast.LENGTH_SHORT).show()
@@ -241,17 +272,20 @@ class ChatActivity : Activity() {
                     ?: JSONArray()
                 val names = (0 until data.length())
                     .mapNotNull { data.optJSONObject(it)?.optString("id") }
-                    .filter { it.isNotBlank() && isChatModel(it) }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .sorted()
                 runOnUiThread {
                     if (names.isEmpty()) {
                         setBusy(false, getString(R.string.chat_models_empty))
                     } else {
-                        val current = modelInput.text.toString().trim()
+                        val current = selectedModel()
                         val chosen = names.firstOrNull { it == current } ?: names.first()
-                        modelInput.setText(chosen)
                         getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
+                            .putString("models_" + provider.id, JSONArray(names).toString())
                             .putString("model_" + provider.id, chosen)
                             .apply()
+                        setModelOptions(names, chosen)
                         setBusy(false, getString(R.string.chat_models_found, names.size, chosen))
                     }
                 }
@@ -268,7 +302,7 @@ class ChatActivity : Activity() {
         if (prompt.isBlank() || busy) return
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
-        val model = modelInput.text.toString().trim()
+        val model = selectedModel()
         if (model.isBlank()) {
             status.text = getString(R.string.chat_pick_model)
             return
