@@ -288,6 +288,33 @@ class ChatActivity : Activity() {
     private fun fetchModels() {
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
+        if (provider.id == "ollama") {
+            setBusy(true, getString(R.string.ollama_fetching))
+            worker.execute {
+                try {
+                    val response = request(provider.base + "/api/tags", "", null)
+                    val data = response.optJSONArray("models") ?: JSONArray()
+                    val names = (0 until data.length())
+                        .mapNotNull { data.optJSONObject(it)?.optString("name")?.takeIf { name -> name.isNotBlank() } }
+                        .distinct()
+                    runOnUiThread {
+                        if (names.isEmpty()) setBusy(false, getString(R.string.chat_models_empty))
+                        else {
+                            val current = selectedModel()
+                            val chosen = names.firstOrNull { it == current } ?: names.first()
+                            getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
+                                .putString("models_ollama", JSONArray(names).toString())
+                                .putString("model_ollama", chosen).apply()
+                            setModelOptions(names, chosen)
+                            setBusy(false, getString(R.string.chat_models_found, names.size, chosen))
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { setBusy(false, getString(R.string.ollama_connection_failed, e.message ?: "connection error")) }
+                }
+            }
+            return
+        }
         if (key.isBlank()) {
             status.text = getString(R.string.chat_enter_key)
             return
@@ -296,32 +323,24 @@ class ChatActivity : Activity() {
         worker.execute {
             try {
                 val response = request(provider.modelsUrl(), key, null)
-                val data = response.optJSONArray("data")
-                    ?: response.optJSONArray("models")
-                    ?: JSONArray()
+                val data = response.optJSONArray("data") ?: response.optJSONArray("models") ?: JSONArray()
                 val names = (0 until data.length())
                     .mapNotNull { data.optJSONObject(it)?.optString("id") }
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                    .sorted()
+                    .filter { it.isNotBlank() }.distinct().sorted()
                 runOnUiThread {
-                    if (names.isEmpty()) {
-                        setBusy(false, getString(R.string.chat_models_empty))
-                    } else {
+                    if (names.isEmpty()) setBusy(false, getString(R.string.chat_models_empty))
+                    else {
                         val current = selectedModel()
                         val chosen = names.firstOrNull { it == current } ?: names.first()
                         getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
                             .putString("models_" + provider.id, JSONArray(names).toString())
-                            .putString("model_" + provider.id, chosen)
-                            .apply()
+                            .putString("model_" + provider.id, chosen).apply()
                         setModelOptions(names, chosen)
                         setBusy(false, getString(R.string.chat_models_found, names.size, chosen))
                     }
                 }
             } catch (e: Exception) {
-                runOnUiThread {
-                    setBusy(false, getString(R.string.chat_models_failed, e.message ?: "network error"))
-                }
+                runOnUiThread { setBusy(false, getString(R.string.chat_models_failed, e.message ?: "network error")) }
             }
         }
     }
