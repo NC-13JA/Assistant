@@ -13,6 +13,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
@@ -136,6 +137,32 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }
         }
         actions.addView(chat)
+        val floating = TextView(this).apply {
+            text = getString(R.string.ultron_float_button)
+            textSize = 11f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
+            setOnClickListener {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                } else {
+                    try {
+                        val service = Intent(this@MainActivity, UltronOverlayService::class.java)
+                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
+                        Toast.makeText(this@MainActivity, R.string.ultron_float_started, Toast.LENGTH_SHORT).show()
+                    } catch (_: Exception) { Toast.makeText(this@MainActivity, R.string.ultron_service_error, Toast.LENGTH_SHORT).show() }
+                }
+            }
+        }
+        actions.addView(floating)
+        val screenAccess = TextView(this).apply {
+            text = getString(R.string.ultron_screen_permission)
+            textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(Color.rgb(75, 20, 30), dp(22).toFloat())
+            setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        }
+        actions.addView(screenAccess)
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
 
         val appHeader = LinearLayout(this).apply {
