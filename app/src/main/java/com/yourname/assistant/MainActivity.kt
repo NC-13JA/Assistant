@@ -33,14 +33,20 @@ class MainActivity : Activity() {
     private lateinit var search: EditText
     private lateinit var orb: UltronOrbView
     private lateinit var voiceStatus: TextView
+    private lateinit var voiceButton: TextView
+    private var pendingVoiceStart = false
     private var apps: List<AppEntry> = emptyList()
     private var receiverRegistered = false
 
     private val voiceReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != UltronVoiceService.ACTION_STATUS) return
-            voiceStatus.text = intent.getStringExtra(UltronVoiceService.EXTRA_STATUS) ?: getString(R.string.ultron_waiting)
+            val status = intent.getStringExtra(UltronVoiceService.EXTRA_STATUS) ?: getString(R.string.ultron_waiting)
+            voiceStatus.text = status
             orb.setLevel(intent.getFloatExtra(UltronVoiceService.EXTRA_LEVEL, .08f))
+            if (status.contains("stopped", true) || status.contains("paused", true) || status.contains("توقف")) {
+                voiceButton.text = getString(R.string.ultron_start)
+            }
         }
     }
 
@@ -50,8 +56,6 @@ class MainActivity : Activity() {
         window.navigationBarColor = Color.rgb(4, 2, 4)
         createUi()
         loadApps()
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startUltron()
-        else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701)
     }
 
     override fun onStart() {
@@ -67,13 +71,28 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    private fun toggleVoice() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            pendingVoiceStart = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701)
+            return
+        }
+        if (voiceButton.text == getString(R.string.ultron_stop_button)) {
+            stopService(Intent(this, UltronVoiceService::class.java))
+            voiceButton.text = getString(R.string.ultron_start)
+            voiceStatus.text = getString(R.string.ultron_stopped)
+        } else startUltron()
+    }
+
     private fun startUltron() {
         val intent = Intent(this, UltronVoiceService::class.java)
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            voiceButton.text = getString(R.string.ultron_stop_button)
             voiceStatus.text = getString(R.string.ultron_waiting)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             voiceStatus.text = getString(R.string.ultron_service_error)
+            voiceButton.text = getString(R.string.ultron_start)
         }
     }
 
@@ -101,6 +120,14 @@ class MainActivity : Activity() {
         root.addView(voiceStatus)
 
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+        voiceButton = TextView(this).apply {
+            text = getString(R.string.ultron_start)
+            textSize = 12f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(15), dp(8), dp(15), dp(8))
+            background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
+            setOnClickListener { toggleVoice() }
+        }
+        actions.addView(voiceButton)
         val chat = TextView(this).apply {
             text = getString(R.string.start_chat)
             textSize = 12f; gravity = Gravity.CENTER
@@ -204,8 +231,13 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 701 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startUltron()
-        else voiceStatus.text = getString(R.string.ultron_permission)
+        if (requestCode == 701 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pendingVoiceStart) {
+            pendingVoiceStart = false
+            startUltron()
+        } else if (requestCode == 701) {
+            pendingVoiceStart = false
+            voiceStatus.text = getString(R.string.ultron_permission)
+        }
     }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
