@@ -53,67 +53,63 @@ jobs:
 
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
             if [ "$IS_MAIN_BUILD" = "true" ]; then
-              echo "Missing one or more ULTRON signing secrets"
+              echo "::error::Missing one or more required ULTRON signing secrets"
               exit 1
             fi
-            echo "ULTRON signing secrets are not configured; building without a custom signing key"
+            echo "ULTRON signing secrets are not configured; using the default debug signing key"
             exit 0
           fi
 
           key="$RUNNER_TEMP/ultron-signing.jks"
-
           if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key" 2>/dev/null || [ ! -s "$key" ]; then
-            echo "ANDROID_KEYSTORE_BASE64 is not valid Base64"
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64 or decoded to an empty file"
             if [ "$IS_MAIN_BUILD" = "true" ]; then
               exit 1
             fi
-            echo "Building with the default Gradle debug signing key"
+            echo "Using the default debug signing key"
             exit 0
           fi
 
-          if ! keytool -list \
-            -keystore "$key" \
-            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
-            -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "ULTRON keystore validation failed: check the keystore password and key alias"
+          if ! keytool -list -keystore "$key" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Keystore could not be opened; check its file format and ANDROID_KEYSTORE_PASSWORD"
             if [ "$IS_MAIN_BUILD" = "true" ]; then
               exit 1
             fi
-            echo "Building with the default Gradle debug signing key"
+            echo "Using the default debug signing key"
             exit 0
           fi
 
+          if ! keytool -list -keystore "$key" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEY_ALIAS was not found in the keystore"
+            if [ "$IS_MAIN_BUILD" = "true" ]; then
+              exit 1
+            fi
+            echo "Using the default debug signing key"
+            exit 0
+          fi
+
+          csr="$RUNNER_TEMP/ultron-signing-check.csr"
           if ! keytool -certreq \
             -keystore "$key" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
             -keypass "$ANDROID_KEY_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS" \
-            -file /dev/null >/dev/null 2>&1; then
-            echo "ULTRON private-key validation failed: check the key password"
+            -file "$csr" >/dev/null 2>&1; then
+            echo "::error::ANDROID_KEY_PASSWORD could not access the private key for ANDROID_KEY_ALIAS"
             if [ "$IS_MAIN_BUILD" = "true" ]; then
               exit 1
             fi
-            echo "Building with the default Gradle debug signing key"
+            echo "Using the default debug signing key"
             exit 0
           fi
+          rm -f "$csr"
+
+          echo "ULTRON keystore, store password, alias, and private-key password validated"
 
           printf 'ANDROID_KEYSTORE_FILE=%s\n' "$key" >> "$GITHUB_ENV"
           printf 'ANDROID_KEYSTORE_PASSWORD=%s\n' "$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           printf 'ANDROID_KEY_ALIAS=%s\n' "$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
           printf 'ANDROID_KEY_PASSWORD=%s\n' "$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
-
-      - name: Verify persistent signing configuration on main builds
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        env:
-          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          test -n "$KEYSTORE" || (echo "Missing ANDROID_KEYSTORE_BASE64 repository secret" && exit 1)
-          test -n "$STORE_PASSWORD" || (echo "Missing ANDROID_KEYSTORE_PASSWORD repository secret" && exit 1)
-          test -n "$KEY_ALIAS" || (echo "Missing ANDROID_KEY_ALIAS repository secret" && exit 1)
-          test -n "$KEY_PASSWORD" || (echo "Missing ANDROID_KEY_PASSWORD repository secret" && exit 1)
 
       - name: Run unit tests
         run: gradle testDebugUnitTest
@@ -122,8 +118,26 @@ jobs:
         run: gradle assembleDebug
 
       - name: Verify APK signature
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          apksigner verify --verbose --print-certs "$apk"
+
+          if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
+            expected_fingerprint="$(keytool -exportcert \
+              -keystore "$ANDROID_KEYSTORE_FILE" \
+              -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+              -alias "$ANDROID_KEY_ALIAS" | sha256sum | cut -d ' ' -f 1 | tr '[:lower:]' '[:upper:]')"
+            actual_fingerprint="$(apksigner verify --print-certs "$apk" \
+              | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
+              | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+            test -n "$actual_fingerprint" || { echo "::error::APK has no readable signer certificate"; exit 1; }
+            test "$actual_fingerprint" = "$expected_fingerprint" || {
+              echo "::error::APK signer does not match the configured ULTRON keystore alias"
+              exit 1
+            }
+            echo "APK signature matches the configured ULTRON keystore alias"
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
