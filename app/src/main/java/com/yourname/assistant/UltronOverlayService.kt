@@ -67,6 +67,18 @@ class UltronOverlayService : Service() {
         else registerReceiver(voiceReceiver, filter)
         receiverRegistered = true
 
+        val params = WindowManager.LayoutParams(
+            dp(92), dp(92),
+            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            x = dp(10)
+            y = dp(180)
+        }
+
         val view = UltronOrbView(this).apply {
             contentDescription = "ULTRON animated floating assistant"
             setStatus("Standby")
@@ -97,17 +109,6 @@ class UltronOverlayService : Service() {
                     else -> true
                 }
             }
-        }
-        val params = WindowManager.LayoutParams(
-            dp(92), dp(92),
-            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = dp(10)
-            y = dp(180)
         }
         bubble = view
         try {
