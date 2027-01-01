@@ -9,7 +9,7 @@
     <string name="no_apps">No matching applications</string>
     <string name="set_default">Set as default launcher</string>
     <string name="launcher_hint">Choose Assistant as your Home app to use it as the default launcher.</string>
-    <string name="chat_next_stage">The assistant chat will be connected in the next development stage.</string>
+    <string name="chat_next_stage">Assistant chat is now available.</string>
     <string name="app_open_error">Unable to open this application.</string>
     <string name="apps_count">%1$d applications</string>
 </resources>

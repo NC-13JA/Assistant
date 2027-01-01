@@ -76,7 +76,7 @@ class MainActivity : Activity() {
             setTextColor(Color.rgb(4, 15, 27))
             setPadding(dp(14), dp(9), dp(14), dp(9))
             background = rounded(getColor(R.color.hud_cyan), dp(24).toFloat())
-            setOnClickListener { Toast.makeText(this@MainActivity, R.string.chat_next_stage, Toast.LENGTH_SHORT).show() }
+            setOnClickListener { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }
         }
         heroInfo.addView(chat, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
         hero.addView(heroInfo, LinearLayout.LayoutParams(0, -2, 1f))
