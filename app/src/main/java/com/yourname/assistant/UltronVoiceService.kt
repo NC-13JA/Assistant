@@ -285,7 +285,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                     "https://api.groq.com/openai/v1",
                     "https://generativelanguage.googleapis.com/v1beta/openai",
                     "https://api.x.ai/v1",
-                    "http://127.0.0.1:11434"
+                    "http://localhost:11434"
                 )
                 val id = ids[provider]
                 val local = id == "ollama"
