@@ -37,6 +37,12 @@
     <string name="provider_groq">Groq</string>
     <string name="provider_gemini">Google Gemini</string>
     <string name="provider_xai">xAI Grok</string>
+    <string name="provider_ollama">Ollama · Local</string>
+    <string name="ollama_local_hint">Local Ollama · no API key required</string>
+    <string name="ollama_no_key_needed">Ollama runs locally; no API key is needed.</string>
+    <string name="ollama_fetching">Finding models on this phone…</string>
+    <string name="ollama_connection_failed">Cannot connect to Ollama: %1$s</string>
+    <string name="ollama_image_not_supported">The selected local model does not support screen images. Choose a vision-capable model to analyze screenshots.</string>
 
     <string name="ultron_voice_button">ULTRON · Voice mode</string>
     <string name="ultron_waiting">Say “Ultron” to wake me</string>
