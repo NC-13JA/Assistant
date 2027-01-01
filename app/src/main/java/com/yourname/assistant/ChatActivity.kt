@@ -150,6 +150,10 @@ class ChatActivity : Activity() {
                 keyInput.visibility = if (local) View.GONE else View.VISIBLE
                 save.visibility = if (local) View.GONE else View.VISIBLE
                 status.text = if (local) getString(R.string.ollama_local_hint) else getString(R.string.chat_key_storage)
+                if (local) {
+                    // Refresh the installed local model list whenever Ollama is selected.
+                    providerSpinner.post { fetchModels() }
+                }
             }
         }
 
