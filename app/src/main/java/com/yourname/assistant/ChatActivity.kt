@@ -1,6 +1,8 @@
 package com.yourname.assistant
 
 import android.app.Activity
+import android.content.Intent
+import android.provider.Settings
 import android.graphics.Color
 import android.os.Bundle
 import android.text.InputType
