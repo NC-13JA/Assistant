@@ -163,6 +163,19 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
         actions.addView(screenAccess)
+        val rootUpdate = TextView(this).apply {
+            text = getString(R.string.ultron_root_update)
+            textSize = 11f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = rounded(Color.rgb(105, 35, 42), dp(22).toFloat())
+            setOnClickListener {
+                RootUpdateManager.checkAndInstall(this@MainActivity) { message ->
+                    voiceStatus.text = message
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        actions.addView(rootUpdate)
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
 
         val appHeader = LinearLayout(this).apply {
