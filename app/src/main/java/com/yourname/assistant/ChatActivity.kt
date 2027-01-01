@@ -38,7 +38,7 @@ class ChatActivity : Activity() {
         AiProvider("groq", R.string.provider_groq, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
         AiProvider("gemini", R.string.provider_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", ""),
         AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", ""),
-        AiProvider("ollama", R.string.provider_ollama, "http://127.0.0.1:11434", "jarvis-direct:latest")
+        AiProvider("ollama", R.string.provider_ollama, "http://localhost:11434", "jarvis-direct:latest")
     )
     private val nonChatHints = listOf(
         "whisper", "tts", "orpheus", "guard", "embed",
@@ -296,7 +296,7 @@ class ChatActivity : Activity() {
             setBusy(true, getString(R.string.ollama_fetching))
             worker.execute {
                 try {
-                    val response = request(provider.base + "/api/tags", "", null)
+                    val response = requestOllama("/api/tags", null)
                     val data = response.optJSONArray("models") ?: JSONArray()
                     val names = (0 until data.length())
                         .mapNotNull { data.optJSONObject(it)?.optString("name")?.takeIf { name -> name.isNotBlank() } }
@@ -401,7 +401,7 @@ class ChatActivity : Activity() {
                 if (provider.id == "ollama") {
                     val localBody = JSONObject().put("model", model).put("messages", recentMessages)
                         .put("stream", false).put("options", JSONObject().put("temperature", 0.7))
-                    val response = request(provider.base + "/api/chat", "", localBody)
+                    val response = requestOllama("/api/chat", localBody)
                     answer = response.getJSONObject("message").getString("content")
                 } else {
                     val body = JSONObject().put("model", model).put("messages", recentMessages)
@@ -423,6 +423,28 @@ class ChatActivity : Activity() {
                 }
             }
         }
+    }
+
+    /**
+     * Try both Android loopback host spellings. Some Android resolver/network
+     * configurations handle localhost differently from the numeric loopback.
+     * No external host or network is used.
+     */
+    private fun requestOllama(path: String, body: JSONObject?): JSONObject {
+        val hosts = listOf("http://127.0.0.1:11434", "http://localhost:11434")
+        var lastError: Exception? = null
+        for (host in hosts) {
+            try {
+                return request(host + path, "", body)
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IllegalStateException(
+            "Cannot reach local Ollama at 127.0.0.1 or localhost: " +
+                (lastError?.message ?: "connection failed"),
+            lastError
+        )
     }
 
     private fun request(url: String, apiKey: String, body: JSONObject?): JSONObject {
