@@ -62,4 +62,9 @@
     <string name="ultron_screen_ready">Screen attached. Send a question to analyze it.</string>
     <string name="ultron_screen_prompt">Analyze this screen and explain what I am seeing.</string>
     <string name="ultron_root_update">Update with root</string>
+    <string name="ultron_tools">ULTRON tools</string>
+    <string name="ultron_root_logs">Root diagnostics</string>
+    <string name="ultron_root_logs_toggle">Root diagnostics toggle requested. Grant Magisk permission when prompted.</string>
+    <string name="ultron_overlay_analyze">Analyze current screen</string>
+    <string name="ultron_overlay_hide">Close floating assistant</string>
 </resources>
