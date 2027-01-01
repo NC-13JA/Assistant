@@ -61,4 +61,5 @@
     <string name="ultron_screen_enable_accessibility">Enable ULTRON screen access in Accessibility settings, then try again.</string>
     <string name="ultron_screen_ready">Screen attached. Send a question to analyze it.</string>
     <string name="ultron_screen_prompt">Analyze this screen and explain what I am seeing.</string>
+    <string name="ultron_root_update">Update with root</string>
 </resources>
