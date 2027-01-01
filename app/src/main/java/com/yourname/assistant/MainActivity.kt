@@ -95,7 +95,7 @@ class MainActivity : Activity() {
         search = EditText(this).apply {
             hint = getString(R.string.search_apps)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             setTextColor(getColor(R.color.hud_text))
             setHintTextColor(getColor(R.color.hud_muted))
             setPadding(dp(14), dp(4), dp(14), dp(4))
