@@ -37,7 +37,8 @@ class ChatActivity : Activity() {
     private val providers = listOf(
         AiProvider("groq", R.string.provider_groq, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
         AiProvider("gemini", R.string.provider_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", ""),
-        AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", "")
+        AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", ""),
+        AiProvider("ollama", R.string.provider_ollama, "http://127.0.0.1:11434", "jarvis-direct:latest")
     )
     private val nonChatHints = listOf(
         "whisper", "tts", "orpheus", "guard", "embed",
@@ -135,7 +136,7 @@ class ChatActivity : Activity() {
         actions.addView(save, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
         actions.addView(discover, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
-        save.setOnClickListener { saveKey() }
+        save.setOnClickListener { if (currentProvider().id == "ollama") status.text = getString(R.string.ollama_no_key_needed) else saveKey() }
         discover.setOnClickListener { fetchModels() }
 
         providerSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -145,6 +146,10 @@ class ChatActivity : Activity() {
                 val savedModel = getSharedPreferences("assistant_chat", MODE_PRIVATE).getString("model_" + provider.id, null)
                 loadModelsFor(provider)
                 keyInput.setText(SecureKeyStore.get(this@ChatActivity, provider.id))
+                val local = provider.id == "ollama"
+                keyInput.visibility = if (local) View.GONE else View.VISIBLE
+                save.visibility = if (local) View.GONE else View.VISIBLE
+                status.text = if (local) getString(R.string.ollama_local_hint) else getString(R.string.chat_key_storage)
             }
         }
 
@@ -352,7 +357,7 @@ class ChatActivity : Activity() {
             status.text = getString(R.string.chat_save_key_first)
             return
         }
-        if (SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
+        if (provider.id != "ollama" && SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
         getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
             .putInt("provider_index", providerSpinner.selectedItemPosition)
             .putString("model_" + provider.id, model)
@@ -400,7 +405,7 @@ class ChatActivity : Activity() {
         connection.requestMethod = if (body == null) "GET" else "POST"
         connection.connectTimeout = 20000
         connection.readTimeout = 45000
-        connection.setRequestProperty("Authorization", "Bearer $apiKey")
+        if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $apiKey")
         connection.setRequestProperty("Content-Type", "application/json")
         if (body != null) {
             connection.doOutput = true
