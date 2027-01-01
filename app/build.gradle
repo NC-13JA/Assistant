@@ -2,21 +2,59 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android'
 }
+
+def ultronStoreFile = System.getenv('ANDROID_KEYSTORE_FILE')
+def ultronStorePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+def ultronKeyAlias = System.getenv('ANDROID_KEY_ALIAS')
+def ultronKeyPassword = System.getenv('ANDROID_KEY_PASSWORD')
+def hasUltronSigning = ultronStoreFile && ultronStorePassword && ultronKeyAlias && ultronKeyPassword
+
 android {
     namespace 'com.yourname.assistant'
     compileSdk 34
+
     defaultConfig {
         applicationId 'com.yourname.assistant'
         minSdk 26
         targetSdk 34
-        versionCode 6
-        versionName '0.6.0'
+        versionCode 7
+        versionName '0.7.0'
     }
+
+    signingConfigs {
+        if (hasUltronSigning) {
+            ultron {
+                storeFile file(ultronStoreFile)
+                storePassword ultronStorePassword
+                keyAlias ultronKeyAlias
+                keyPassword ultronKeyPassword
+            }
+        }
+    }
+
     buildTypes {
-        debug { versionNameSuffix '-debug' }
-        release { minifyEnabled false; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' }
+        debug {
+            versionNameSuffix '-debug'
+            if (hasUltronSigning) {
+                signingConfig signingConfigs.ultron
+            }
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasUltronSigning) {
+                signingConfig signingConfigs.ultron
+            }
+        }
     }
-    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
     kotlinOptions { jvmTarget = '17' }
 }
-dependencies { testImplementation 'junit:junit:4.13.2' }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
