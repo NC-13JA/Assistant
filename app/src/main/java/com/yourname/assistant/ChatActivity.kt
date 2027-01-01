@@ -179,7 +179,7 @@ class ChatActivity : Activity() {
 
     private fun fetchModels() {
         val provider = currentProvider()
-        val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) }
+        val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
         if (key.isBlank()) { status.text = s("أدخل المفتاح أولاً.", "Enter the API key first."); return }
         setBusy(true, s("جارٍ جلب النماذج...", "Fetching available models..."))
         worker.execute {
