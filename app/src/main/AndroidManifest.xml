@@ -19,7 +19,7 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
-        <service android:name=".UltronOverlayService" android:exported="false" android:foregroundServiceType="specialUse">
+        <service android:name=".UltronRootLogService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-requested local root log diagnostics" /></service>\n        <service android:name=".UltronOverlayService" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-visible floating ULTRON assistant bubble" />
         </service>
         <service android:name=".UltronScreenAccessibilityService"
