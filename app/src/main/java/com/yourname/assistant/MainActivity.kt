@@ -45,9 +45,8 @@ class MainActivity : Activity() {
             val status = intent.getStringExtra(UltronVoiceService.EXTRA_STATUS) ?: getString(R.string.ultron_waiting)
             voiceStatus.text = status
             orb.setLevel(intent.getFloatExtra(UltronVoiceService.EXTRA_LEVEL, .08f))
-            if (status.contains("stopped", true) || status.contains("paused", true) || status.contains("opening", true) || status.contains("جارٍ فتح") || status.contains("توقف")) {
-                voiceButton.text = getString(R.string.ultron_start)
-            }
+            val isStopped = status.contains("stopped", true) || status.contains("توقف")
+            voiceButton.text = getString(if (isStopped) R.string.ultron_start else R.string.ultron_stop_button)
         }
     }
 
@@ -127,11 +126,34 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
         }
         val actions = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+            alpha = 0f
         }
+        val primaryActions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val secondaryActions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
+        toolsToggle.text = "⌄  ${getString(R.string.ultron_tools)}"
+        toolsToggle.minHeight = dp(44)
         toolsToggle.setOnClickListener {
-            actions.visibility = if (actions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (actions.visibility != View.VISIBLE) {
+                toolsToggle.text = "⌃  ${getString(R.string.ultron_tools)}"
+                actions.visibility = View.VISIBLE
+                actions.alpha = 0f
+                actions.translationY = -dp(8).toFloat()
+                actions.animate().alpha(1f).translationY(0f).setDuration(190).start()
+            } else {
+                toolsToggle.text = "⌄  ${getString(R.string.ultron_tools)}"
+                actions.animate().alpha(0f).translationY(-dp(6).toFloat()).setDuration(150)
+                    .withEndAction { actions.visibility = View.GONE; actions.translationY = 0f }
+                    .start()
+            }
         }
         voiceButton = TextView(this).apply {
             text = getString(R.string.ultron_start)
@@ -140,7 +162,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
             setOnClickListener { toggleVoice() }
         }
-        actions.addView(voiceButton)
+        primaryActions.addView(voiceButton, actionParams())
         val chat = TextView(this).apply {
             text = getString(R.string.start_chat)
             textSize = 12f; gravity = Gravity.CENTER
@@ -148,7 +170,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(92, 18, 27), dp(22).toFloat())
             setOnClickListener { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }
         }
-        actions.addView(chat)
+        primaryActions.addView(chat, actionParams())
         val floating = TextView(this).apply {
             text = getString(R.string.ultron_float_button)
             textSize = 11f; gravity = Gravity.CENTER
@@ -163,7 +185,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        actions.addView(floating)
+        primaryActions.addView(floating, actionParams())
         val screenAccess = TextView(this).apply {
             text = getString(R.string.ultron_screen_permission)
             textSize = 10f; gravity = Gravity.CENTER
@@ -171,7 +193,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(75, 20, 30), dp(22).toFloat())
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
-        actions.addView(screenAccess)
+        secondaryActions.addView(screenAccess, actionParams())
         val rootUpdate = TextView(this).apply {
             text = getString(R.string.ultron_root_update)
             textSize = 11f; gravity = Gravity.CENTER
@@ -184,7 +206,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        actions.addView(rootUpdate)
+        secondaryActions.addView(rootUpdate, actionParams())
         val rootLogs = TextView(this).apply {
             text = getString(R.string.ultron_root_logs)
             textSize = 11f; gravity = Gravity.CENTER
@@ -201,9 +223,11 @@ class MainActivity : Activity() {
                 }
             }
         }
-        actions.addView(rootLogs)
-        root.addView(toolsToggle, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
-        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        secondaryActions.addView(rootLogs, actionParams())
+        actions.addView(primaryActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        actions.addView(secondaryActions, LinearLayout.LayoutParams(-1, -2))
+        root.addView(toolsToggle, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(5) })
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
         val appHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -305,6 +329,10 @@ class MainActivity : Activity() {
             pendingVoiceStart = false
             voiceStatus.text = getString(R.string.ultron_permission)
         }
+    }
+
+    private fun actionParams() = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+        setMargins(dp(3), dp(2), dp(3), dp(2))
     }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
