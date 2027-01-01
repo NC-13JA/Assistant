@@ -166,7 +166,10 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             if (wakeWord(text)) {
                 awake = true
                 say(if (Locale.getDefault().language == "ar") "أنا معك، كيف أساعدك؟" else "I'm here. How can I help?")
-            } else listen()
+            } else {
+                publish("Ultron was not detected. Tap voice mode to try again.", 0f)
+                stopSelf()
+            }
             return
         }
         if (text.isBlank()) { listen(); return }
