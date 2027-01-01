@@ -14,30 +14,100 @@ import kotlin.math.sin
 
 class UltronOrbView(context: Context) : View(context) {
     private data class Point3(val x: Float, val y: Float, val z: Float)
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val wavePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var phase = 0f
     private var level = .08f
+    private var visualState = VisualState.IDLE
+
+    private enum class VisualState { IDLE, LISTENING, THINKING, SPEAKING }
+
     private val animator = ValueAnimator.ofFloat(0f, (Math.PI * 2).toFloat()).apply {
         duration = 14000L
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+        addUpdateListener {
+            phase = it.animatedValue as Float
+            invalidate()
+        }
     }
 
-    fun setLevel(value: Float) { level = value.coerceIn(0f, 1f); postInvalidateOnAnimation() }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); animator.start() }
-    override fun onDetachedFromWindow() { animator.cancel(); super.onDetachedFromWindow() }
+    fun setLevel(value: Float) {
+        level = value.coerceIn(0f, 1f)
+        postInvalidateOnAnimation()
+    }
+
+    fun setStatus(status: String) {
+        val value = status.lowercase()
+        visualState = when {
+            listOf("thinking", "processing", "جارٍ التفكير", "معالجة").any { value.contains(it) } -> VisualState.THINKING
+            listOf("speaking", "تحدث", "يتحدث").any { value.contains(it) } -> VisualState.SPEAKING
+            listOf("listening", "activated", "استماع", "أسمعك", "معك").any { value.contains(it) } -> VisualState.LISTENING
+            else -> VisualState.IDLE
+        }
+        postInvalidateOnAnimation()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        animator.start()
+    }
+
+    override fun onDetachedFromWindow() {
+        animator.cancel()
+        super.onDetachedFromWindow()
+    }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
-        val radius = minOf(width * .43f, height * .43f) * (1f + level * .025f)
+        // Keep the complete animated halo inside compact floating-window bounds.
+        val radius = minOf(width * .34f, height * .34f) * (1f + level * .025f)
+        val stateBoost = when (visualState) {
+            VisualState.IDLE -> .10f
+            VisualState.LISTENING -> .24f
+            VisualState.THINKING -> .38f
+            VisualState.SPEAKING -> .32f
+        }
+        val pulse = stateBoost + level * .20f
+
+        // Three expanding HUD rings; their motion is drawn live, never a static asset.
+        for (i in 0..2) {
+            val travel = ((phase / (Math.PI * 2).toFloat() + i / 3f) % 1f)
+            val waveRadius = radius * (1.08f + travel * .34f + pulse * .08f)
+            val fade = (1f - travel) * (if (visualState == VisualState.IDLE) .42f else .78f)
+            wavePaint.color = Color.argb((fade * 150f).toInt().coerceIn(0, 150), 255, 48, 62)
+            wavePaint.strokeWidth = 1.0f + pulse * 1.8f
+            canvas.drawCircle(cx, cy, waveRadius, wavePaint)
+            // Small moving signal markers give the rings the same technical HUD language.
+            val angle = phase * (if (visualState == VisualState.THINKING) 1.7f else 1f) + i * 2.1f
+            val markerRadius = waveRadius
+            dot.color = Color.argb((fade * 220f).toInt().coerceIn(0, 220), 255, 112, 120)
+            canvas.drawCircle(
+                cx + cos(angle.toDouble()).toFloat() * markerRadius,
+                cy + sin(angle.toDouble()).toFloat() * markerRadius,
+                1.4f + pulse * 1.5f,
+                dot
+            )
+        }
+
         val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(cx, cy, radius * 1.28f,
-                intArrayOf(Color.argb((55 + level * 70).toInt(), 255, 18, 28), Color.argb(18, 130, 0, 8), Color.TRANSPARENT),
-                floatArrayOf(0f, .58f, 1f), Shader.TileMode.CLAMP)
+            shader = RadialGradient(
+                cx, cy, radius * 1.28f,
+                intArrayOf(
+                    Color.argb((55 + level * 70).toInt(), 255, 18, 28),
+                    Color.argb(18, 130, 0, 8),
+                    Color.TRANSPARENT
+                ),
+                floatArrayOf(0f, .58f, 1f),
+                Shader.TileMode.CLAMP
+            )
         }
         canvas.drawCircle(cx, cy, radius * 1.3f, halo)
 
@@ -56,7 +126,9 @@ class UltronOrbView(context: Context) : View(context) {
                 val z = x0 * sin(phase.toDouble()) + z0 * cos(phase.toDouble())
                 points[lat][lon] = Point3(x.toFloat(), y0.toFloat(), z.toFloat())
                 val perspective = 1.0 / (1.0 + z * .20)
-                projected[lat][lon] = (cx + x * radius * perspective).toFloat() to (cy + y0 * radius * perspective).toFloat()
+                projected[lat][lon] =
+                    (cx + x * radius * perspective).toFloat() to
+                    (cy + y0 * radius * perspective).toFloat()
             }
         }
 
@@ -65,7 +137,10 @@ class UltronOrbView(context: Context) : View(context) {
             val q = projected[lat][lon]!!
             val next = projected[lat][(lon + 1) % lonCount]!!
             val front = ((p.z + 1f) / 2f).coerceIn(0f, 1f)
-            line.color = Color.argb((45 + front * 145).toInt(), 255, (30 + front * 28).toInt(), (38 + front * 35).toInt())
+            line.color = Color.argb(
+                (45 + front * 145).toInt(), 255,
+                (30 + front * 28).toInt(), (38 + front * 35).toInt()
+            )
             line.strokeWidth = .65f + front * .65f + level * .5f
             canvas.drawLine(q.first, q.second, next.first, next.second, line)
             if (lat < latCount) {
@@ -79,7 +154,7 @@ class UltronOrbView(context: Context) : View(context) {
             }
             if (lat in 1 until latCount && lon % 2 == 0) {
                 dot.color = Color.argb((80 + front * 175).toInt(), 255, 100, 105)
-                val size = (1.2f + front * 1.7f + level * 1.3f)
+                val size = 1.2f + front * 1.7f + level * 1.3f
                 canvas.drawCircle(q.first, q.second, size, dot)
             }
         }
@@ -97,10 +172,10 @@ class UltronOrbView(context: Context) : View(context) {
         }
 
         dot.color = Color.argb((55 + level * 80).toInt(), 255, 0, 12)
-        canvas.drawCircle(cx, cy, 34f + level * 22f, dot)
+        canvas.drawCircle(cx, cy, 34f.coerceAtMost(radius * 1.08f) + level * 8f, dot)
         dot.color = Color.WHITE
         dot.setShadowLayer(18f + level * 16f, 0f, 0f, Color.RED)
-        canvas.drawCircle(cx, cy, 13f + level * 5f, dot)
+        canvas.drawCircle(cx, cy, 13f.coerceAtMost(radius * .43f) + level * 2f, dot)
         dot.clearShadowLayer()
     }
 }
