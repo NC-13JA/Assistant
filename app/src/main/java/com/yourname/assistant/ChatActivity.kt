@@ -399,12 +399,14 @@ class ChatActivity : Activity() {
         val safeBase = fileName.removeSuffix(".gguf").lowercase()
             .replace(Regex("[^a-z0-9._-]+"), "-").trim('-', '.', '_')
             .take(48).ifBlank { "local-model" }
-        val modelName = "ultron-$safeBase:latest"
+        val importId = System.currentTimeMillis().toString()
+        val storedFileName = "ultron-$safeBase-$importId.gguf"
+        val modelName = "ultron-$safeBase-$importId:latest"
         setBusy(true, getString(R.string.ollama_copying_model, fileName))
         worker.execute {
             try {
                 val values = ContentValues().apply {
-                    put(MediaStore.Downloads.DISPLAY_NAME, "ultron-$safeBase.gguf")
+                    put(MediaStore.Downloads.DISPLAY_NAME, storedFileName)
                     put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
                     put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ULTRON")
                 }
@@ -425,7 +427,7 @@ class ChatActivity : Activity() {
                         target.flush()
                     }
                 }
-                val modelPath = "/storage/emulated/0/Download/ULTRON/ultron-$safeBase.gguf"
+                val modelPath = "/storage/emulated/0/Download/ULTRON/$storedFileName"
                 val body = JSONObject().put("name", modelName)
                     .put("modelfile", "FROM $modelPath").put("stream", false)
                 val response = requestOllama("/api/create", body, 6 * 60 * 60 * 1000)
