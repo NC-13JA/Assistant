@@ -37,6 +37,12 @@
     <string name="provider_groq">Groq</string>
     <string name="provider_gemini">Google Gemini</string>
     <string name="provider_xai">xAI Grok</string>
+    <string name="provider_ollama">Ollama · محلي</string>
+    <string name="ollama_local_hint">Ollama محلي · لا يحتاج إلى مفتاح API</string>
+    <string name="ollama_no_key_needed">يعمل Ollama محلياً ولا يحتاج إلى مفتاح API.</string>
+    <string name="ollama_fetching">جارٍ البحث عن النماذج على الهاتف…</string>
+    <string name="ollama_connection_failed">تعذر الاتصال بـ Ollama: %1$s</string>
+    <string name="ollama_image_not_supported">النموذج المحلي المختار لا يدعم صور الشاشة. اختر نموذجاً يدعم الرؤية لتحليل الصور.</string>
 
     <string name="ultron_voice_button">ULTRON · المحادثة الصوتية</string>
     <string name="ultron_waiting">قل «Ultron» لتنشيطي</string>
