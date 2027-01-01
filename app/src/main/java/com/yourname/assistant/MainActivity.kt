@@ -44,7 +44,7 @@ class MainActivity : Activity() {
             val status = intent.getStringExtra(UltronVoiceService.EXTRA_STATUS) ?: getString(R.string.ultron_waiting)
             voiceStatus.text = status
             orb.setLevel(intent.getFloatExtra(UltronVoiceService.EXTRA_LEVEL, .08f))
-            if (status.contains("stopped", true) || status.contains("paused", true) || status.contains("توقف")) {
+            if (status.contains("stopped", true) || status.contains("paused", true) || status.contains("opening", true) || status.contains("جارٍ فتح") || status.contains("توقف")) {
                 voiceButton.text = getString(R.string.ultron_start)
             }
         }
