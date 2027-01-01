@@ -368,19 +368,12 @@ class ChatActivity : Activity() {
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
         val model = selectedModel()
         val screenImage = pendingScreenshot
-        if (model.isBlank()) {
-            status.text = getString(R.string.chat_pick_model)
-            return
-        }
-        if (key.isBlank()) {
-            status.text = getString(R.string.chat_save_key_first)
-            return
-        }
+        if (model.isBlank()) { status.text = getString(R.string.chat_pick_model); return }
+        if (provider.id != "ollama" && key.isBlank()) { status.text = getString(R.string.chat_save_key_first); return }
         if (provider.id != "ollama" && SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
         getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
             .putInt("provider_index", providerSpinner.selectedItemPosition)
-            .putString("model_" + provider.id, model)
-            .apply()
+            .putString("model_" + provider.id, model).apply()
         messageInput.setText("")
         pendingScreenshot = null
         val userBubble = addBubble(if (screenImage != null) "$prompt\\n[Screen image attached]" else prompt, true)
@@ -393,17 +386,26 @@ class ChatActivity : Activity() {
                 for (index in firstMessage until history.length()) {
                     val item = history.getJSONObject(index)
                     if (screenImage != null && index == history.length() - 1) {
+                        if (provider.id == "ollama") throw IllegalStateException(getString(R.string.ollama_image_not_supported))
                         val content = JSONArray()
-                            .put(JSONObject().put("type", "text").put("text", prompt.ifBlank { "Analyze this phone screen. Describe what is visible and help me with it. Reply in Arabic." }))
+                            .put(JSONObject().put("type", "text").put("text", prompt))
                             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$screenImage")))
                         recentMessages.put(JSONObject().put("role", "user").put("content", content))
                     } else recentMessages.put(item)
                 }
-                val body = JSONObject().put("model", model).put("messages", recentMessages)
-                    .put("temperature", 0.7).put("stream", false)
-                val response = request(provider.chatUrl(), key, body)
-                val answer = response.getJSONArray("choices").getJSONObject(0)
-                    .getJSONObject("message").getString("content")
+                val answer: String
+                if (provider.id == "ollama") {
+                    val localBody = JSONObject().put("model", model).put("messages", recentMessages)
+                        .put("stream", false).put("options", JSONObject().put("temperature", 0.7))
+                    val response = request(provider.base + "/api/chat", "", localBody)
+                    answer = response.getJSONObject("message").getString("content")
+                } else {
+                    val body = JSONObject().put("model", model).put("messages", recentMessages)
+                        .put("temperature", 0.7).put("stream", false)
+                    val response = request(provider.chatUrl(), key, body)
+                    answer = response.getJSONArray("choices").getJSONObject(0)
+                        .getJSONObject("message").getString("content")
+                }
                 history.put(JSONObject().put("role", "assistant").put("content", answer))
                 runOnUiThread {
                     addBubble(answer, false)
