@@ -37,4 +37,16 @@
     <string name="provider_groq">Groq</string>
     <string name="provider_gemini">Google Gemini</string>
     <string name="provider_xai">xAI Grok</string>
+
+    <string name="ultron_voice_button">ULTRON · المحادثة الصوتية</string>
+    <string name="ultron_waiting">قل «Ultron» لتنشيطي</string>
+    <string name="ultron_listening">أنا أستمع إليك…</string>
+    <string name="ultron_ready">أنا معك، كيف أساعدك؟</string>
+    <string name="ultron_stopped">تم إيقاف الوضع الصوتي.</string>
+    <string name="ultron_close">إغلاق الوضع الصوتي</string>
+    <string name="ultron_no_speech">التعرّف على الكلام غير متاح على هذا الجهاز.</string>
+    <string name="ultron_setup_needed">اضبط مزوّد الذكاء الاصطناعي ومفتاح API أولاً.</string>
+    <string name="ultron_thinking">جارٍ التفكير…</string>
+    <string name="ultron_error">فشل طلب الصوت: %1$s</string>
+    <string name="ultron_permission">يلزم السماح باستخدام الميكروفون لتشغيل الوضع الصوتي.</string>
 </resources>
