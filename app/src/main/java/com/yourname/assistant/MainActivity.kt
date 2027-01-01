@@ -213,14 +213,7 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE); setPadding(dp(10), dp(8), dp(10), dp(8))
             background = rounded(Color.rgb(75, 20, 30), dp(22).toFloat())
             setOnClickListener {
-                val intent = Intent(this@MainActivity, UltronRootLogService::class.java)
-                try {
-                    if (UltronRootLogService.isRunning) stopService(intent)
-                    else if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                    Toast.makeText(this@MainActivity, R.string.ultron_root_logs_toggle, Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, e.message ?: "Root log service failed", Toast.LENGTH_LONG).show()
-                }
+                startActivity(Intent(this@MainActivity, UltronDiagnosticsActivity::class.java))
             }
         }
         secondaryActions.addView(rootLogs, actionParams())
