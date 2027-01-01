@@ -49,4 +49,5 @@
     <string name="ultron_thinking">Thinking…</string>
     <string name="ultron_error">Voice request failed: %1$s</string>
     <string name="ultron_permission">Microphone permission is required for voice mode.</string>
+    <string name="ultron_service_error">Ultron voice service could not start. Check microphone permission.</string>
 </resources>
