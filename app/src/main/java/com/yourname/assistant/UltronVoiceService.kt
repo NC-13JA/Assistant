@@ -135,6 +135,10 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             return
         }
         if (text.isBlank()) { retry(); return }
+        if (text.trim() == "ultron" || text.trim() == "أولترون" || text.trim() == "الترون") {
+            say("I'm here. How can I help?")
+            return
+        }
         ask(text)
     }
 
