@@ -72,9 +72,17 @@ class MainActivity : Activity() {
     }
 
     private fun toggleVoice() {
+        val needed = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (needed.isNotEmpty()) {
             pendingVoiceStart = true
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701)
+            requestPermissions(needed.toTypedArray(), 701)
             return
         }
         if (voiceButton.text == getString(R.string.ultron_stop_button)) {
@@ -315,12 +323,20 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 701 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pendingVoiceStart) {
-            pendingVoiceStart = false
-            startUltron()
-        } else if (requestCode == 701) {
-            pendingVoiceStart = false
-            voiceStatus.text = getString(R.string.ultron_permission)
+        if (requestCode == 701) {
+            val audioGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (audioGranted && pendingVoiceStart) {
+                pendingVoiceStart = false
+                startUltron()
+                if (!notificationsGranted) {
+                    Toast.makeText(this, "لإظهار الإشعار الدائم، اسمح بإشعارات ULTRON من إعدادات التطبيق.", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                pendingVoiceStart = false
+                voiceStatus.text = getString(R.string.ultron_permission)
+            }
         }
     }
 
