@@ -44,20 +44,28 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            test -n "$ANDROID_KEYSTORE_PASSWORD"
-            test -n "$ANDROID_KEY_ALIAS"
-            test -n "$ANDROID_KEY_PASSWORD"
-            echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
-            echo "::add-mask::$ANDROID_KEY_ALIAS"
-            echo "::add-mask::$ANDROID_KEY_PASSWORD"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ultron-signing.jks"
-            keytool -list -keystore "$RUNNER_TEMP/ultron-signing.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
-            printf 'ANDROID_KEYSTORE_FILE=%s\n' "$RUNNER_TEMP/ultron-signing.jks" >> "$GITHUB_ENV"
-            printf 'ANDROID_KEYSTORE_PASSWORD=%s\n' "$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            printf 'ANDROID_KEY_ALIAS=%s\n' "$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-            printf 'ANDROID_KEY_PASSWORD=%s\n' "$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || { echo "::error::Missing ANDROID_KEYSTORE_BASE64"; exit 1; }
+          test -n "$ANDROID_KEYSTORE_PASSWORD" || { echo "::error::Missing ANDROID_KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$ANDROID_KEY_ALIAS" || { echo "::error::Missing ANDROID_KEY_ALIAS"; exit 1; }
+          test -n "$ANDROID_KEY_PASSWORD" || { echo "::error::Missing ANDROID_KEY_PASSWORD"; exit 1; }
+          echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
+          echo "::add-mask::$ANDROID_KEY_ALIAS"
+          echo "::add-mask::$ANDROID_KEY_PASSWORD"
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ultron-signing.jks"; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 could not be decoded"
+            exit 1
           fi
+          test -s "$RUNNER_TEMP/ultron-signing.jks" || { echo "::error::Decoded keystore file is empty"; exit 1; }
+          if ! keytool -list -keystore "$RUNNER_TEMP/ultron-signing.jks" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>"$RUNNER_TEMP/keytool-error.txt"; then
+            echo "::error::Keystore validation failed. Check the keystore password, alias, and uploaded keystore file."
+            cat "$RUNNER_TEMP/keytool-error.txt"
+            exit 1
+          fi
+          printf 'ANDROID_KEYSTORE_FILE=%s\\n' "$RUNNER_TEMP/ultron-signing.jks" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEYSTORE_PASSWORD=%s\\n' "$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEY_ALIAS=%s\\n' "$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEY_PASSWORD=%s\\n' "$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Verify persistent signing configuration on main builds
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
