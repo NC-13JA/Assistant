@@ -64,7 +64,23 @@ jobs:
 
           if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key" 2>/dev/null || [ ! -s "$key" ]; then
             echo "ANDROID_KEYSTORE_BASE64 is not valid Base64"
-            exit 1
+            if [ "$IS_MAIN_BUILD" = "true" ]; then
+              exit 1
+            fi
+            echo "Building with the default Gradle debug signing key"
+            exit 0
+          fi
+
+          if ! keytool -list \
+            -keystore "$key" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "ULTRON keystore validation failed: check the keystore password and key alias"
+            if [ "$IS_MAIN_BUILD" = "true" ]; then
+              exit 1
+            fi
+            echo "Building with the default Gradle debug signing key"
+            exit 0
           fi
 
           if ! keytool -certreq \
@@ -73,8 +89,12 @@ jobs:
             -keypass "$ANDROID_KEY_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS" \
             -file /dev/null >/dev/null 2>&1; then
-            echo "ULTRON keystore validation failed: check the keystore password, key alias, and key password"
-            exit 1
+            echo "ULTRON private-key validation failed: check the key password"
+            if [ "$IS_MAIN_BUILD" = "true" ]; then
+              exit 1
+            fi
+            echo "Building with the default Gradle debug signing key"
+            exit 0
           fi
 
           printf 'ANDROID_KEYSTORE_FILE=%s\n' "$key" >> "$GITHUB_ENV"
