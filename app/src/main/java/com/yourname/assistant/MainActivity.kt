@@ -120,11 +120,23 @@ class MainActivity : Activity() {
         }
         root.addView(voiceStatus)
 
-        val actions = LinearLayout(this).apply { gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL }
+        val toolsToggle = TextView(this).apply {
+            text = getString(R.string.ultron_tools)
+            textSize = 13f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(18), dp(10), dp(18), dp(10))
+            background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
+        }
+        val actions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL
+            visibility = View.GONE
+        }
+        toolsToggle.setOnClickListener {
+            actions.visibility = if (actions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
         voiceButton = TextView(this).apply {
             text = getString(R.string.ultron_start)
             textSize = 12f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); setPadding(dp(15), dp(8), dp(15), dp(8))
+            setTextColor(Color.WHITE); setPadding(dp(12), dp(8), dp(12), dp(8))
             background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
             setOnClickListener { toggleVoice() }
         }
@@ -132,7 +144,7 @@ class MainActivity : Activity() {
         val chat = TextView(this).apply {
             text = getString(R.string.start_chat)
             textSize = 12f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); setPadding(dp(15), dp(8), dp(15), dp(8))
+            setTextColor(Color.WHITE); setPadding(dp(12), dp(8), dp(12), dp(8))
             background = rounded(Color.rgb(92, 18, 27), dp(22).toFloat())
             setOnClickListener { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }
         }
@@ -146,11 +158,8 @@ class MainActivity : Activity() {
                 if (!Settings.canDrawOverlays(this@MainActivity)) {
                     startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 } else {
-                    try {
-                        val service = Intent(this@MainActivity, UltronOverlayService::class.java)
-                        if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
-                        Toast.makeText(this@MainActivity, R.string.ultron_float_started, Toast.LENGTH_SHORT).show()
-                    } catch (_: Exception) { Toast.makeText(this@MainActivity, R.string.ultron_service_error, Toast.LENGTH_SHORT).show() }
+                    val service = Intent(this@MainActivity, UltronOverlayService::class.java)
+                    if (Build.VERSION.SDK_INT >= 26) startForegroundService(service) else startService(service)
                 }
             }
         }
@@ -176,6 +185,24 @@ class MainActivity : Activity() {
             }
         }
         actions.addView(rootUpdate)
+        val rootLogs = TextView(this).apply {
+            text = getString(R.string.ultron_root_logs)
+            textSize = 11f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = rounded(Color.rgb(75, 20, 30), dp(22).toFloat())
+            setOnClickListener {
+                val intent = Intent(this@MainActivity, UltronRootLogService::class.java)
+                try {
+                    if (UltronRootLogService.isRunning) stopService(intent)
+                    else if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+                    Toast.makeText(this@MainActivity, R.string.ultron_root_logs_toggle, Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity, e.message ?: "Root log service failed", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        actions.addView(rootLogs)
+        root.addView(toolsToggle, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
 
         val appHeader = LinearLayout(this).apply {
