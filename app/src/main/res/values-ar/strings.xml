@@ -83,4 +83,11 @@
     <string name="ultron_root_logs_toggle">تم طلب تبديل التشخيص. وافق على صلاحية Magisk عند ظهور الطلب.</string>
     <string name="ultron_overlay_analyze">تحليل الشاشة الحالية</string>
     <string name="ultron_overlay_hide">إغلاق المساعد العائم</string>
+    <string name="ollama_browse_model">تصفح الملفات</string>
+    <string name="ollama_browse_only_local">اختر Ollama كمزوّد قبل استيراد ملف GGUF محلي.</string>
+    <string name="ollama_picker_failed">تعذّر فتح مدير الملفات: %1$s</string>
+    <string name="ollama_gguf_required">اختر ملف نموذج بامتداد .gguf.</string>
+    <string name="ollama_copying_model">جارٍ نسخ ملف النموذج: %1$s</string>
+    <string name="ollama_model_imported">تم استيراد النموذج واختياره: %1$s</string>
+    <string name="ollama_import_failed">فشل استيراد النموذج: %1$s. تحقق من قدرة Ollama في Termux على قراءة مجلد التنزيلات المشترك.</string>
 </resources>
