@@ -47,6 +47,14 @@ jobs:
         run: |
           set -euo pipefail
 
+          report_signing_issue() {
+            if [ "$IS_MAIN_BUILD" = "true" ]; then
+              echo "::error::$1"
+            else
+              echo "::warning::$1; using the default debug signing key"
+            fi
+          }
+
           echo "::add-mask::$ANDROID_KEYSTORE_PASSWORD"
           echo "::add-mask::$ANDROID_KEY_ALIAS"
           echo "::add-mask::$ANDROID_KEY_PASSWORD"
@@ -62,29 +70,26 @@ jobs:
 
           key="$RUNNER_TEMP/ultron-signing.jks"
           if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$key" 2>/dev/null || [ ! -s "$key" ]; then
-            echo "::error::ANDROID_KEYSTORE_BASE64 is not valid Base64 or decoded to an empty file"
+            report_signing_issue "ANDROID_KEYSTORE_BASE64 is not valid Base64 or decoded to an empty file"
             if [ "$IS_MAIN_BUILD" = "true" ]; then
               exit 1
             fi
-            echo "Using the default debug signing key"
             exit 0
           fi
 
           if ! keytool -list -keystore "$key" -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
-            echo "::error::Keystore could not be opened; check its file format and ANDROID_KEYSTORE_PASSWORD"
+            report_signing_issue "Keystore could not be opened; check its file format and ANDROID_KEYSTORE_PASSWORD"
             if [ "$IS_MAIN_BUILD" = "true" ]; then
               exit 1
             fi
-            echo "Using the default debug signing key"
             exit 0
           fi
 
           if ! keytool -list -keystore "$key" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
-            echo "::error::ANDROID_KEY_ALIAS was not found in the keystore"
+            report_signing_issue "ANDROID_KEY_ALIAS was not found in the keystore"
             if [ "$IS_MAIN_BUILD" = "true" ]; then
               exit 1
             fi
-            echo "Using the default debug signing key"
             exit 0
           fi
 
@@ -95,11 +100,10 @@ jobs:
             -keypass "$ANDROID_KEY_PASSWORD" \
             -alias "$ANDROID_KEY_ALIAS" \
             -file "$csr" >/dev/null 2>&1; then
-            echo "::error::ANDROID_KEY_PASSWORD could not access the private key for ANDROID_KEY_ALIAS"
+            report_signing_issue "ANDROID_KEY_PASSWORD could not access the private key for ANDROID_KEY_ALIAS"
             if [ "$IS_MAIN_BUILD" = "true" ]; then
               exit 1
             fi
-            echo "Using the default debug signing key"
             exit 0
           fi
           rm -f "$csr"
