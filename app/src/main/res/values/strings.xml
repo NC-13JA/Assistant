@@ -37,4 +37,16 @@
     <string name="provider_groq">Groq</string>
     <string name="provider_gemini">Google Gemini</string>
     <string name="provider_xai">xAI Grok</string>
+
+    <string name="ultron_voice_button">ULTRON · Voice mode</string>
+    <string name="ultron_waiting">Say “Ultron” to wake me</string>
+    <string name="ultron_listening">I’m listening…</string>
+    <string name="ultron_ready">I’m here. How can I help?</string>
+    <string name="ultron_stopped">Voice mode stopped.</string>
+    <string name="ultron_close">Close voice mode</string>
+    <string name="ultron_no_speech">Speech recognition is unavailable on this device.</string>
+    <string name="ultron_setup_needed">Set up your AI provider and API key first.</string>
+    <string name="ultron_thinking">Thinking…</string>
+    <string name="ultron_error">Voice request failed: %1$s</string>
+    <string name="ultron_permission">Microphone permission is required for voice mode.</string>
 </resources>
