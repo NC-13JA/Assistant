@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">المساعد</string>
+    <string name="launcher_subtitle">مركز التحكم الشخصي</string>
+    <string name="assistant_status">نواة المساعد · جاهز للربط</string>
+    <string name="start_chat">فتح المساعد</string>
+    <string name="all_apps">التطبيقات</string>
+    <string name="search_apps">ابحث عن تطبيق</string>
+    <string name="no_apps">لا توجد تطبيقات مطابقة</string>
+    <string name="set_default">تعيين كمشغل افتراضي</string>
+    <string name="launcher_hint">اختر Assistant كتطبيق الشاشة الرئيسية لاستخدامه كمشغل افتراضي.</string>
+    <string name="chat_next_stage">سيتم ربط محادثة المساعد في مرحلة التطوير التالية.</string>
+    <string name="app_open_error">تعذر فتح هذا التطبيق.</string>
+    <string name="apps_count">%1$d تطبيق</string>
+</resources>
