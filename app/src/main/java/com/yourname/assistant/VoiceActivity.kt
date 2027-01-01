@@ -129,14 +129,7 @@ class VoiceActivity : Activity(), TextToSpeech.OnInitListener {
                 ?.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
             handleRecognized(said)
         }
-        override fun onPartialResults(partialResults: Bundle?) {
-            val said = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull()?.lowercase(Locale.ROOT).orEmpty()
-            if (!awake && isWakeWord(said)) {
-                awake = true
-                state.text = getString(R.string.ultron_listening)
-            }
-        }
+        override fun onPartialResults(partialResults: Bundle?) = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
 
@@ -223,13 +216,23 @@ class VoiceActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speak(text: String, after: () -> Unit) {
         state.text = text
-        if (tts == null) { after(); return }
+        val engine = tts
+        if (engine == null) { after(); return }
         speaking = true
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ultron_reply")
-        handler.postDelayed({
+        engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                handler.post { speaking = false; if (!destroyed) after() }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                handler.post { speaking = false; if (!destroyed) after() }
+            }
+        })
+        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ultron_reply") == TextToSpeech.ERROR) {
             speaking = false
-            if (!destroyed) after()
-        }, (text.length * 55L).coerceIn(1200L, 9000L))
+            after()
+        }
     }
 
     private fun scheduleListen() {
