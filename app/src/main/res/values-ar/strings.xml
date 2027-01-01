@@ -61,4 +61,5 @@
     <string name="ultron_screen_enable_accessibility">فعّل خدمة ULTRON لتحليل الشاشة من إعدادات إمكانية الوصول ثم أعد المحاولة.</string>
     <string name="ultron_screen_ready">تم إرفاق صورة الشاشة. أرسل سؤالك لتحليلها.</string>
     <string name="ultron_screen_prompt">حلّل هذه الشاشة واشرح ما يظهر فيها.</string>
+    <string name="ultron_root_update">تحديث ULTRON بالروت</string>
 </resources>
