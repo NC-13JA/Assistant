@@ -27,7 +27,7 @@
     <string name="chat_saved_toast">تم الحفظ</string>
     <string name="chat_save_failed">تعذّر حفظ المفتاح: %1$s</string>
     <string name="chat_fetching_models">جارٍ جلب النماذج...</string>
-    <string name="chat_models_empty">لم يُرجع المزود قائمة نماذج؛ أدخل اسم النموذج يدوياً.</string>
+    <string name="chat_models_empty">لم يُرجع المزوّد أي نماذج. تحقق من المفتاح والمزوّد.</string>
     <string name="chat_models_found">تم العثور على %1$d نموذجاً. النموذج المختار: %2$s</string>
     <string name="chat_models_failed">فشل جلب النماذج: %1$s</string>
     <string name="chat_save_key_first">احفظ مفتاح API أولاً.</string>
