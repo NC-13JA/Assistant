@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -19,6 +20,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -39,6 +41,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private var awake = false
     private var busy = false
     private var stopped = false
+    private var listening = false
     private var lastNotificationText = ""
 
     override fun onCreate() {
@@ -46,19 +49,21 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Waiting for “Ultron”"))
         tts = TextToSpeech(this, this)
-        if (SpeechRecognizer.isRecognitionAvailable(this)) {
-            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
-            listen()
-        } else publish("Speech recognition unavailable", 0f)
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            publish("Speech recognition unavailable", 0f)
+            stopSelf()
+            return
+        }
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+        listen()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            awake = false
-            publish("Waiting for “Ultron”", 0f)
-            listen()
+            stopUltron()
+            return START_NOT_STICKY
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun createChannel() {
@@ -71,98 +76,181 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private fun notification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Ultron is active").setContentText(message).setOngoing(true).build()
+            .setContentTitle("Ultron voice mode").setContentText(message).setOngoing(true).build()
     }
 
     private fun publish(message: String, level: Float) {
-        val i = Intent(ACTION_STATUS).setPackage(packageName)
-            .putExtra(EXTRA_STATUS, message).putExtra(EXTRA_LEVEL, level)
-        sendBroadcast(i)
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName)
+            .putExtra(EXTRA_STATUS, message).putExtra(EXTRA_LEVEL, level))
         if (message != lastNotificationText) {
             lastNotificationText = message
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.notify(NOTIFICATION_ID, notification(message))
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(message))
         }
     }
 
     private fun listen() {
-        if (stopped || busy) return
-        handler.postDelayed({
-            if (stopped || busy) return@postDelayed
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            }
-            try { recognizer?.startListening(intent) } catch (_: Exception) { retry() }
-        }, 350)
+        if (stopped || busy || listening) return
+        listening = true
+        val language = if (Locale.getDefault().language == "ar") "ar-SA" else Locale.getDefault().toLanguageTag()
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language)
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+            putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
+        }
+        try { recognizer?.startListening(intent) }
+        catch (_: Exception) { listening = false; publish("Speech input stopped. Tap voice mode to retry.", 0f) }
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) { publish(if (awake) "Listening…" else "Waiting for “Ultron”", .08f) }
+        override fun onReadyForSpeech(params: Bundle?) { publish(if (awake) "Listening for your command…" else "Waiting for “Ultron”", .08f) }
         override fun onBeginningOfSpeech() { publish(if (awake) "Listening…" else "Waiting for “Ultron”", .35f) }
         override fun onRmsChanged(rmsdB: Float) { publish(if (awake) "Listening…" else "Waiting for “Ultron”", ((rmsdB + 2f) / 14f).coerceIn(.05f, 1f)) }
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
-        override fun onError(error: Int) { retry() }
+        override fun onError(error: Int) {
+            listening = false
+            if (!stopped) {
+                // Do not loop rapidly on recognizer errors: repeated sessions cause repeated system beeps.
+                publish("Voice standby paused. Tap Ultron to resume.", 0f)
+                stopSelf()
+            }
+        }
         override fun onResults(results: Bundle?) {
-            val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().lowercase(Locale.ROOT)
+            listening = false
+            val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.maxByOrNull { it.length }.orEmpty().lowercase(Locale.ROOT).trim()
             handle(words)
         }
         override fun onPartialResults(partialResults: Bundle?) {
-            val words = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().lowercase(Locale.ROOT)
+            val words = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.maxByOrNull { it.length }.orEmpty().lowercase(Locale.ROOT).trim()
             if (!awake && wakeWord(words)) {
                 awake = true
                 publish("Ultron activated", .7f)
             }
+            if (awake && stopWord(words)) stopUltron()
         }
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
     }
 
-    private fun wakeWord(s: String) = s.contains("ultron") || s.contains("أولترون") || s.contains("الترون")
+    private fun normalize(s: String): String {
+        val plain = Normalizer.normalize(s.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        return plain.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا')
+            .replace('ى', 'ي').replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun wakeWord(s: String): Boolean {
+        val n = normalize(s)
+        return n.contains("ultron") || n.contains("اولترون") || n.contains("الترون")
+    }
+
+    private fun stopWord(s: String): Boolean {
+        val n = normalize(s)
+        return (n.contains("ultron") && (n.contains("stop") || n.contains("توقف") || n.contains("اوقف") || n.contains("اسكت"))) ||
+            ((n.contains("اولترون") || n.contains("الترون")) && (n.contains("توقف") || n.contains("اوقف") || n.contains("اسكت")))
+    }
 
     private fun handle(text: String) {
         if (stopped) return
+        if (stopWord(text)) { stopUltron(); return }
         if (!awake) {
             if (wakeWord(text)) {
                 awake = true
-                say("I'm here. How can I help?")
-            } else retry()
+                say(if (Locale.getDefault().language == "ar") "أنا معك، كيف أساعدك؟" else "I'm here. How can I help?")
+            } else listen()
             return
         }
-        if (text.contains("ultron stop") || text.contains("stop ultron") ||
-            text.contains("أولترون توقف") || text.contains("الترون توقف")) {
-            awake = false
-            say("Voice conversation stopped. Say Ultron when you need me.")
+        if (text.isBlank()) { listen(); return }
+        if (wakeWord(text) && normalize(text).let { it == "ultron" || it == "اولترون" || it == "الترون" }) {
+            say(if (Locale.getDefault().language == "ar") "تفضل، أنا أسمعك." else "I'm listening.")
             return
         }
-        if (text.isBlank()) { retry(); return }
-        if (text.trim() == "ultron" || text.trim() == "أولترون" || text.trim() == "الترون") {
-            say("I'm here. How can I help?")
-            return
-        }
+        if (openRequestedApp(text)) return
         ask(text)
     }
 
+    private fun openRequestedApp(spoken: String): Boolean {
+        val n = normalize(spoken)
+        val prefixes = listOf("افتح", "شغل", "قم بفتح", "open", "launch", "start", "run")
+        val prefix = prefixes.firstOrNull { n.startsWith(it + " ") } ?: return false
+        val target = n.removePrefix(prefix).trim()
+        if (target.isBlank()) return false
+
+        val known = listOf(
+            "واتساب" to listOf("com.whatsapp"),
+            "whatsapp" to listOf("com.whatsapp"),
+            "كروم" to listOf("com.android.chrome"),
+            "chrome" to listOf("com.android.chrome"),
+            "يوتيوب" to listOf("com.google.android.youtube"),
+            "youtube" to listOf("com.google.android.youtube"),
+            "الكاميرا" to listOf("com.android.camera", "com.google.android.GoogleCamera"),
+            "camera" to listOf("com.android.camera", "com.google.android.GoogleCamera"),
+            "الاعدادات" to listOf("com.android.settings"),
+            "settings" to listOf("com.android.settings"),
+            "تيك توك" to listOf("com.zhiliaoapp.musically"),
+            "tiktok" to listOf("com.zhiliaoapp.musically"),
+            "خرائط" to listOf("com.google.android.apps.maps"),
+            "maps" to listOf("com.google.android.apps.maps")
+        )
+        val packageNames = known.firstOrNull { target.contains(it.first) }?.second
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val installed = packageManager.queryIntentActivities(launcherIntent, PackageManager.MATCH_ALL)
+        val match = installed.firstOrNull { info ->
+            val label = normalize(info.loadLabel(packageManager).toString())
+            (packageNames?.contains(info.activityInfo.packageName) == true) ||
+                (label.isNotBlank() && (label == target || label.contains(target) || target.contains(label)))
+        }
+        if (match == null) {
+            say(if (isArabic(spoken)) "لم أجد تطبيق $target مثبتاً على الجهاز." else "I couldn't find the installed app $target.")
+            return true
+        }
+        val launch = packageManager.getLaunchIntentForPackage(match.activityInfo.packageName)
+        if (launch == null) {
+            say(if (isArabic(spoken)) "لا أستطيع فتح هذا التطبيق من قائمة التطبيقات." else "This app has no launch screen.")
+            return true
+        }
+        try {
+            awake = false
+            stopped = true
+            recognizer?.cancel()
+            startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            stopSelf()
+        } catch (_: Exception) {
+            stopped = false
+            say(if (isArabic(spoken)) "تعذر فتح التطبيق." else "I couldn't open that app.")
+        }
+        return true
+    }
+
+    private fun isArabic(text: String) = text.any { it in '\u0600'..'\u06FF' }
+
     private fun ask(prompt: String) {
         busy = true
-        publish("Thinking…", .25f)
+        publish(if (isArabic(prompt)) "جارٍ التفكير…" else "Thinking…", .25f)
         worker.execute {
             try {
                 val prefs = getSharedPreferences("assistant_chat", MODE_PRIVATE)
-                val provider = prefs.getInt("provider_index", 0)
+                val provider = prefs.getInt("provider_index", 0).coerceIn(0, 2)
                 val ids = listOf("groq", "gemini", "xai")
                 val bases = listOf("https://api.groq.com/openai/v1", "https://generativelanguage.googleapis.com/v1beta/openai", "https://api.x.ai/v1")
-                val id = ids.getOrElse(provider) { "groq" }
+                val id = ids[provider]
                 val model = prefs.getString("model_$id", null).orEmpty().ifBlank { if (id == "groq") "llama-3.3-70b-versatile" else "" }
                 val key = SecureKeyStore.get(this, id).orEmpty()
-                if (key.isBlank() || model.isBlank()) throw IllegalStateException("Open Assistant Chat and configure an API key and model.")
+                if (key.isBlank() || model.isBlank()) throw IllegalStateException("Configure an API key and model in Assistant Chat.")
+                val languageRule = if (isArabic(prompt)) "The user is speaking Arabic. You MUST answer entirely in clear natural Arabic. Do not switch to English unless explicitly asked." else "Reply in the language used by the user."
                 val body = JSONObject().put("model", model).put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "You are Ultron, a helpful voice assistant. Answer naturally and concisely."))
+                    .put(JSONObject().put("role", "system").put("content", "You are Ultron, a helpful voice assistant. $languageRule Be concise and useful."))
                     .put(JSONObject().put("role", "user").put("content", prompt)))
-                val conn = URL(bases[provider.coerceIn(0, 2)] + "/chat/completions").openConnection() as HttpURLConnection
+                val conn = URL(bases[provider] + "/chat/completions").openConnection() as HttpURLConnection
                 conn.requestMethod = "POST"; conn.connectTimeout = 18000; conn.readTimeout = 45000
                 conn.setRequestProperty("Authorization", "Bearer $key")
                 conn.setRequestProperty("Content-Type", "application/json"); conn.doOutput = true
@@ -174,44 +262,52 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 val answer = JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                 handler.post { say(answer) }
             } catch (e: Exception) {
-                handler.post { say("I encountered a problem: ${e.message ?: "request failed"}") }
+                handler.post { say(if (isArabic(prompt)) "حدث خطأ أثناء تنفيذ الطلب: ${e.message ?: "فشل الاتصال"}" else "Request failed: ${e.message ?: "network error"}") }
             }
         }
     }
 
     private fun say(text: String) {
+        if (stopped) return
         busy = true
         publish(text, .55f)
         val engine = tts
-        if (engine == null) { busy = false; retry(); return }
+        if (engine == null) { busy = false; listen(); return }
+        if (isArabic(text)) engine.language = Locale("ar") else engine.language = Locale.getDefault()
         val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ultron-${System.currentTimeMillis()}")
-        if (result == TextToSpeech.ERROR) { busy = false; retry() }
+        if (result == TextToSpeech.ERROR) { busy = false; listen() }
     }
 
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.getDefault()
+            tts?.language = if (Locale.getDefault().language == "ar") Locale("ar") else Locale.getDefault()
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) { publish("Ultron speaking…", .65f) }
-                override fun onDone(utteranceId: String?) { handler.post { busy = false; retry() } }
+                override fun onDone(utteranceId: String?) { handler.post { busy = false; listen() } }
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { handler.post { busy = false; retry() } }
+                override fun onError(utteranceId: String?) { handler.post { busy = false; listen() } }
             })
         }
     }
 
-    private fun retry() {
-        if (!stopped) {
-            busy = false
-            listen()
-        }
+    private fun stopUltron() {
+        if (stopped) return
+        stopped = true
+        awake = false
+        busy = false
+        handler.removeCallbacksAndMessages(null)
+        try { recognizer?.cancel() } catch (_: Exception) { }
+        try { tts?.stop() } catch (_: Exception) { }
+        publish("Ultron stopped. Tap voice mode to start again.", 0f)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     override fun onDestroy() {
         stopped = true
         handler.removeCallbacksAndMessages(null)
-        recognizer?.destroy()
-        tts?.stop(); tts?.shutdown()
+        try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) { }
+        try { tts?.stop(); tts?.shutdown() } catch (_: Exception) { }
         worker.shutdownNow()
         super.onDestroy()
     }
