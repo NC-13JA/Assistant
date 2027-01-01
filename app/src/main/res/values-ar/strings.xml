@@ -62,4 +62,9 @@
     <string name="ultron_screen_ready">تم إرفاق صورة الشاشة. أرسل سؤالك لتحليلها.</string>
     <string name="ultron_screen_prompt">حلّل هذه الشاشة واشرح ما يظهر فيها.</string>
     <string name="ultron_root_update">تحديث ULTRON بالروت</string>
+    <string name="ultron_tools">أدوات ULTRON</string>
+    <string name="ultron_root_logs">تشخيص الروت</string>
+    <string name="ultron_root_logs_toggle">تم طلب تبديل التشخيص. وافق على صلاحية Magisk عند ظهور الطلب.</string>
+    <string name="ultron_overlay_analyze">تحليل الشاشة الحالية</string>
+    <string name="ultron_overlay_hide">إغلاق المساعد العائم</string>
 </resources>
