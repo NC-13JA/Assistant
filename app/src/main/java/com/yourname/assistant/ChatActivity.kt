@@ -204,7 +204,7 @@ class ChatActivity : Activity() {
         val prompt = messageInput.text.toString().trim()
         if (prompt.isBlank() || busy) return
         val provider = currentProvider()
-        val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) }
+        val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
         val model = modelInput.text.toString().trim().ifBlank { provider.defaultModel }
         if (key.isBlank()) { status.text = s("احفظ مفتاح API أولاً.", "Save an API key first."); return }
         if (SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
