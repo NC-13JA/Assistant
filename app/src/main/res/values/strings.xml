@@ -52,4 +52,13 @@
     <string name="ultron_service_error">Ultron voice service could not start. Check microphone permission.</string>
     <string name="ultron_start">Start voice mode</string>
     <string name="ultron_stop_button">Stop voice mode</string>
+    <string name="ultron_float_button">Floating ULTRON</string>
+    <string name="ultron_float_started">ULTRON floating bubble started.</string>
+    <string name="ultron_screen_permission">Screen access</string>
+    <string name="ultron_accessibility_description">Allows ULTRON to capture the screen only when you press Analyze screen.</string>
+    <string name="chat_analyze_screen">Analyze</string>
+    <string name="ultron_screen_capturing">Capturing current screen…</string>
+    <string name="ultron_screen_enable_accessibility">Enable ULTRON screen access in Accessibility settings, then try again.</string>
+    <string name="ultron_screen_ready">Screen attached. Send a question to analyze it.</string>
+    <string name="ultron_screen_prompt">Analyze this screen and explain what I am seeing.</string>
 </resources>
