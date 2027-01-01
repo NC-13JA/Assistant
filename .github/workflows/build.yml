@@ -45,3 +45,13 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish GitHub release for in-app updater
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.6.0
+          name: ULTRON v0.6.0
+          target_commitish: ${{ github.sha }}
+          files: app/build/outputs/apk/debug/app-debug.apk
+          generate_release_notes: true
