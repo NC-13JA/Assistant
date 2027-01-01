@@ -107,14 +107,14 @@ private object DeviceLogAnalyzer {
         if (!rootOk) {
             sections["Root"] = CommandResult(root.output, root.error ?: "Root shell did not return uid=0")
         } else {
-            sections["Android logcat (all buffers, latest 2500 lines)"] = command("logcat -b all -d -v threadtime -t 2500", 20)
-            sections["Kernel dmesg"] = command("dmesg", 12)
-            sections["Kernel persistent crash records (pstore)"] =
+            sections["سجلات أندرويد logcat (كل القنوات، آخر 2500 سطر)"] = command("logcat -b all -d -v threadtime -t 2500", 20)
+            sections["سجل النواة dmesg"] = command("dmesg", 12)
+            sections["سجلات أعطال النواة المحفوظة pstore"] =
                 command("for f in /sys/fs/pstore/*; do [ -f \"\$f\" ] || continue; echo \"===== \$f =====\"; cat \"\$f\" 2>/dev/null; done", 10)
-            sections["Memory"] = command("cat /proc/meminfo", 8)
-            sections["Storage"] = command("df -h /data /system /vendor 2>&1", 8)
-            sections["Thermal service"] = command("dumpsys thermalservice 2>&1", 10)
-            sections["Battery service"] = command("dumpsys battery 2>&1", 10)
+            sections["الذاكرة"] = command("cat /proc/meminfo", 8)
+            sections["التخزين"] = command("df -h /data /system /vendor 2>&1", 8)
+            sections["خدمة الحرارة"] = command("dumpsys thermalservice 2>&1", 10)
+            sections["خدمة البطارية"] = command("dumpsys battery 2>&1", 10)
         }
         val combined = sections.values.joinToString("\n") { it.output }
         val errors = combined.lineSequence().filter { isError(it) }.map { redact(it).take(500) }.distinct().take(80).toList()
@@ -122,41 +122,41 @@ private object DeviceLogAnalyzer {
             .map { redact(it).take(400) }.distinct().take(50).toList()
         val duration = (System.currentTimeMillis() - started) / 1000
         val out = StringBuilder()
-        out.appendLine("ULTRON — DEVICE DIAGNOSTICS")
-        out.appendLine("Generated: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()))
-        out.appendLine("Collection time: ${duration}s")
-        out.appendLine("Root access: " + if (rootOk) "GRANTED (uid=0)" else "NOT CONFIRMED")
-        out.appendLine("Mode: read-only collection; no log deletion or system changes.")
+        out.appendLine("ULTRON — تقرير تشخيص الهاتف")
+        out.appendLine("وقت الفحص: " + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date()))
+        out.appendLine("مدة جمع البيانات: ${duration} ثانية")
+        out.appendLine("Root access: " + if (rootOk) "ممنوح (uid=0)" else "غير مؤكد")
+        out.appendLine("طريقة الفحص: قراءة فقط؛ لم تُحذف السجلات ولم تُعدّل إعدادات النظام.")
         out.appendLine()
         if (!rootOk) {
-            out.appendLine("ROOT CHECK")
-            out.appendLine(redact(root.output.ifBlank { root.error ?: "No output from su" }))
-            out.appendLine("Grant ULTRON superuser access in KernelSU, then run the scan again.")
+            out.appendLine("فحص صلاحية Root")
+            out.appendLine(redact(root.output.ifBlank { root.error ?: "لم تُرجع su أي نتيجة" }))
+            out.appendLine("امنح ULTRON صلاحية المستخدم الخارق من KernelSU ثم أعد الفحص.")
         }
-        out.appendLine("SUMMARY")
-        out.appendLine("High-priority error lines: ${errors.size}")
-        out.appendLine("Warning lines: ${warnings.size}")
-        out.appendLine("Note: counts are unique matching lines in the collected sample, not confirmed incident totals.")
+        out.appendLine("الملخص")
+        out.appendLine("أسطر الأخطاء ذات الأولوية العالية: ${errors.size}")
+        out.appendLine("أسطر التحذير: ${warnings.size}")
+        out.appendLine("ملاحظة: الأعداد تمثل الأسطر المتطابقة الفريدة في العينة، ولا تعني بالضرورة عدد الحوادث المؤكدة.")
         out.appendLine()
-        out.appendLine("ERRORS")
-        if (errors.isEmpty()) out.appendLine("No matching fatal/error signatures were found in the collected sample.")
+        out.appendLine("الأخطاء")
+        if (errors.isEmpty()) out.appendLine("لم تُعثر على أنماط أخطاء قاتلة مطابقة في عينة السجلات المجموعة.")
         else errors.forEach { out.appendLine("• " + it) }
         out.appendLine()
-        out.appendLine("WARNINGS")
-        if (warnings.isEmpty()) out.appendLine("No matching warning signatures were found in the collected sample.")
+        out.appendLine("التحذيرات")
+        if (warnings.isEmpty()) out.appendLine("لم تُعثر على أنماط تحذير مطابقة في عينة السجلات المجموعة.")
         else warnings.forEach { out.appendLine("• " + it) }
         sections.forEach { (name, result) ->
             out.appendLine()
             out.appendLine("===== $name =====")
-            if (result.error != null) out.appendLine("Collection note: " + redact(result.error))
+            if (result.error != null) out.appendLine("ملاحظة الجمع: " + redact(result.error))
             val safe = redact(result.output)
-            out.appendLine(if (safe.isBlank()) "(No output or access denied)" else safe.take(24000))
-            if (safe.length > 24000) out.appendLine("[Section truncated for display]")
+            out.appendLine(if (safe.isBlank()) "(لا توجد نتيجة أو أن الوصول مرفوض)" else safe.take(24000))
+            if (safe.length > 24000) out.appendLine("[تم اختصار هذا القسم للعرض]")
         }
         out.appendLine()
-        out.appendLine("INTERPRETATION")
-        out.appendLine("This is a rule-based first pass. A matching log line may be transient or unrelated; confirm its timestamp, process and repeated occurrence before changing settings.")
-        out.appendLine("Kernel messages can be restricted by the device kernel or SELinux even with root. Missing dmesg/pstore output does not prove that no kernel fault occurred.")
+        out.appendLine("تفسير النتائج")
+        out.appendLine("هذا تحليل أولي يعتمد على أنماط معروفة. قد يكون السطر عابراً أو غير مرتبط بالمشكلة؛ تحقق من توقيته والعملية التي أصدرته وتكراره قبل تغيير أي إعداد.")
+        out.appendLine("قد تمنع النواة أو SELinux قراءة بعض رسائل النواة حتى مع Root. غياب نتائج dmesg أو pstore لا يثبت عدم وقوع خلل في النواة.")
         return redact(out.toString()).take(180000)
     }
 
