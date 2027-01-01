@@ -30,7 +30,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_STATUS = "status"
         const val EXTRA_LEVEL = "level"
         const val ACTION_STOP = "com.yourname.assistant.ULTRON_STOP"
-        private const val CHANNEL = "ultron_voice"
+        private const val CHANNEL = "ultron_voice_v2"
         private const val NOTIFICATION_ID = 731
     }
 
@@ -43,19 +43,21 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private var stopped = false
     private var listening = false
     private var lastNotificationText = ""
+    private var retryCount = 0
+    private var retryPending = false
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Waiting for “Ultron”"))
         tts = TextToSpeech(this, this)
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            publish("Speech recognition unavailable", 0f)
-            stopSelf()
-            return
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+            listen()
+        } else {
+            publish("Speech recognition unavailable — retrying…", 0f)
+            scheduleListen(recreateRecognizer = true)
         }
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
-        listen()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -63,12 +65,12 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             stopUltron()
             return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "Ultron voice assistant", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL, "ULTRON persistent notifications", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "ULTRON voice assistant status" }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -76,7 +78,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private fun notification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Ultron voice mode").setContentText(message).setOngoing(true).build()
+            .setContentTitle("ULTRON voice mode").setContentText(message).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).setPriority(Notification.PRIORITY_DEFAULT).build()
     }
 
     private fun publish(message: String, level: Float) {
@@ -90,6 +92,14 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun listen() {
         if (stopped || busy || listening) return
+        if (recognizer == null) {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                publish("Speech recognition unavailable — retrying…", 0f)
+                scheduleListen(recreateRecognizer = true)
+                return
+            }
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+        }
         listening = true
         val language = if (Locale.getDefault().language == "ar") "ar-SA" else Locale.getDefault().toLanguageTag()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -104,8 +114,31 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6500L)
             putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
         }
-        try { recognizer?.startListening(intent) }
-        catch (_: Exception) { listening = false; publish("Speech input stopped. Tap voice mode to retry.", 0f) }
+        try {
+            recognizer?.startListening(intent)
+        } catch (_: Exception) {
+            listening = false
+            scheduleListen(recreateRecognizer = true)
+        }
+    }
+
+    private fun scheduleListen(recreateRecognizer: Boolean = false) {
+        if (stopped || retryPending) return
+        retryPending = true
+        val delay = (650L * (1L shl retryCount.coerceIn(0, 4))).coerceAtMost(10000L)
+        retryCount = (retryCount + 1).coerceAtMost(5)
+        handler.postDelayed({
+            retryPending = false
+            if (stopped) return@postDelayed
+            if (recreateRecognizer) {
+                try { recognizer?.cancel() } catch (_: Exception) { }
+                try { recognizer?.destroy() } catch (_: Exception) { }
+                recognizer = if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                    SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+                } else null
+            }
+            listen()
+        }, delay)
     }
 
     private val listener = object : RecognitionListener {
@@ -117,13 +150,15 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         override fun onError(error: Int) {
             listening = false
             if (!stopped) {
-                // Do not loop rapidly on recognizer errors: repeated sessions cause repeated system beeps.
-                publish("Voice standby paused. Tap Ultron to resume.", 0f)
-                stopSelf()
+                // Recognition windows end on silence and may report transient errors during app changes.
+                publish("Voice standby — reconnecting…", 0f)
+                scheduleListen(recreateRecognizer = error == SpeechRecognizer.ERROR_CLIENT ||
+                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
             }
         }
         override fun onResults(results: Bundle?) {
             listening = false
+            retryCount = 0
             val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.maxByOrNull { it.length }.orEmpty().lowercase(Locale.ROOT).trim()
             handle(words)
@@ -167,8 +202,9 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 awake = true
                 say(if (Locale.getDefault().language == "ar") "أنا معك، كيف أساعدك؟" else "I'm here. How can I help?")
             } else {
-                publish("Ultron was not detected. Tap voice mode to try again.", 0f)
-                stopSelf()
+                // No wake word in this recognition window is normal; listen again.
+                publish("Waiting for “Ultron”", .05f)
+                scheduleListen()
             }
             return
         }
@@ -222,12 +258,12 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             return true
         }
         try {
-            awake = false
-            stopped = true
-            recognizer?.cancel()
             publish(if (isArabic(spoken)) "جارٍ فتح $target" else "Opening $target", 0f)
+            try { recognizer?.cancel() } catch (_: Exception) { }
+            listening = false
             startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            stopSelf()
+            // Keep ULTRON awake and listening while the requested app is in foreground.
+            scheduleListen()
         } catch (_: Exception) {
             stopped = false
             say(if (isArabic(spoken)) "تعذر فتح التطبيق." else "I couldn't open that app.")
