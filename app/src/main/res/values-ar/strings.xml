@@ -49,4 +49,5 @@
     <string name="ultron_thinking">جارٍ التفكير…</string>
     <string name="ultron_error">فشل طلب الصوت: %1$s</string>
     <string name="ultron_permission">يلزم السماح باستخدام الميكروفون لتشغيل الوضع الصوتي.</string>
+    <string name="ultron_service_error">تعذّر تشغيل خدمة Ultron الصوتية. تحقق من إذن الميكروفون.</string>
 </resources>
