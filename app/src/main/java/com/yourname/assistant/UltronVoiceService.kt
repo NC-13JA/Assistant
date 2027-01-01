@@ -299,7 +299,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
                 conn.disconnect()
                 if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val answer = JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                val parsed = JSONObject(raw)\n                val answer = if (local) parsed.getJSONObject("message").getString("content") else parsed.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                 handler.post { say(answer) }
             } catch (e: Exception) {
                 handler.post { say(if (isArabic(prompt)) "حدث خطأ أثناء تنفيذ الطلب: ${e.message ?: "فشل الاتصال"}" else "Request failed: ${e.message ?: "network error"}") }
