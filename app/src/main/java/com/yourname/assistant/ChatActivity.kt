@@ -158,6 +158,7 @@ class ChatActivity : Activity() {
                 val local = provider.id == "ollama"
                 keyInput.visibility = if (local) View.GONE else View.VISIBLE
                 save.visibility = if (local) View.GONE else View.VISIBLE
+                browse.visibility = if (local) View.VISIBLE else View.GONE
                 status.text = if (local) getString(R.string.ollama_local_hint) else getString(R.string.chat_key_storage)
                 if (local) {
                     // Refresh the installed local model list whenever Ollama is selected.
