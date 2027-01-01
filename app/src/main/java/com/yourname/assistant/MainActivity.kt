@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         super.onStart()
         val filter = IntentFilter(UltronVoiceService.ACTION_STATUS)
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(voiceReceiver, filter, RECEIVER_NOT_EXPORTED)
-        else @Suppress("DEPRECATION") registerReceiver(voiceReceiver, filter)
+        else registerReceiver(voiceReceiver, filter)
         receiverRegistered = true
     }
 
