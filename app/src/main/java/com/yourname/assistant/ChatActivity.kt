@@ -383,17 +383,17 @@ internal object SecureKeyStore {
     private const val alias = "assistant_api_key_aes"
     private const val prefs = "secure_provider_keys"
 
-    fun put(activity: Activity, provider: String, value: String) {
+    fun put(activity: android.content.Context, provider: String, value: String) {
         val key = getOrCreateKey()
         val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key)
         val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
         val packed = cipher.iv + encrypted
-        activity.getSharedPreferences(prefs, Activity.MODE_PRIVATE).edit()
+        activity.getSharedPreferences(prefs, android.content.Context.MODE_PRIVATE).edit()
             .putString(provider, android.util.Base64.encodeToString(packed, android.util.Base64.NO_WRAP)).apply()
     }
 
-    fun get(activity: Activity, provider: String): String? {
+    fun get(activity: android.content.Context, provider: String): String? {
         val packedText = activity.getSharedPreferences(prefs, Activity.MODE_PRIVATE).getString(provider, null) ?: return null
         return try {
             val packed = android.util.Base64.decode(packedText, android.util.Base64.NO_WRAP)
