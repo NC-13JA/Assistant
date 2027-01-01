@@ -38,7 +38,7 @@ class ChatActivity : Activity() {
         AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", "")
     )
     private val worker = Executors.newSingleThreadExecutor()
-    private val history = JSONArray()
+    private var history = JSONArray()
     private lateinit var providerSpinner: Spinner
     private lateinit var modelInput: EditText
     private lateinit var keyInput: EditText
@@ -192,7 +192,7 @@ class ChatActivity : Activity() {
 
     private fun clearConversation() {
         if (busy) return
-        history.clear()
+        history = JSONArray()
         transcript.removeAllViews()
         showWelcome()
         status.text = getString(R.string.chat_key_storage)
