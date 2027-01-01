@@ -121,14 +121,16 @@ jobs:
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/debug/app-debug.apk
-          apksigner verify --verbose --print-certs "$apk"
+          apksigner="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          test -x "$apksigner" || { echo "::error::Android SDK apksigner was not installed"; exit 1; }
+          "$apksigner" verify --verbose --print-certs "$apk"
 
           if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
             expected_fingerprint="$(keytool -exportcert \
               -keystore "$ANDROID_KEYSTORE_FILE" \
               -storepass "$ANDROID_KEYSTORE_PASSWORD" \
               -alias "$ANDROID_KEY_ALIAS" | sha256sum | cut -d ' ' -f 1 | tr '[:lower:]' '[:upper:]')"
-            actual_fingerprint="$(apksigner verify --print-certs "$apk" \
+            actual_fingerprint="$("$apksigner" verify --print-certs "$apk" \
               | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' \
               | tr -d ':' | tr '[:lower:]' '[:upper:]')"
             test -n "$actual_fingerprint" || { echo "::error::APK has no readable signer certificate"; exit 1; }
