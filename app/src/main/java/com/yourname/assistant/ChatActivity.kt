@@ -54,6 +54,7 @@ class ChatActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var scroll: ScrollView
     private var busy = false
+    private var pendingScreenshot: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -150,10 +151,13 @@ class ChatActivity : Activity() {
             background = panel()
             layoutDirection = View.LAYOUT_DIRECTION_LOCALE
         }
+        val screen = button(getString(R.string.chat_analyze_screen))
         val send = button(getString(R.string.chat_send))
         composer.addView(messageInput, LinearLayout.LayoutParams(0, -2, 1f))
-        composer.addView(send, LinearLayout.LayoutParams(dp(82), dp(48)).apply { marginStart = dp(8) })
+        composer.addView(screen, LinearLayout.LayoutParams(dp(92), dp(48)).apply { marginStart = dp(5) })
+        composer.addView(send, LinearLayout.LayoutParams(dp(72), dp(48)).apply { marginStart = dp(5) })
         root.addView(composer)
+        screen.setOnClickListener { captureCurrentScreen() }
         send.setOnClickListener { sendMessage() }
         setContentView(root)
     }
@@ -297,12 +301,29 @@ class ChatActivity : Activity() {
         }
     }
 
+    private fun captureCurrentScreen() {
+        status.text = getString(R.string.ultron_screen_capturing)
+        UltronScreenAccessibilityService.capture { image ->
+            runOnUiThread {
+                if (image == null) {
+                    status.text = getString(R.string.ultron_screen_enable_accessibility)
+                    try { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } catch (_: Exception) { }
+                } else {
+                    pendingScreenshot = image
+                    status.text = getString(R.string.ultron_screen_ready)
+                    Toast.makeText(this, R.string.ultron_screen_ready, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     private fun sendMessage() {
         val prompt = messageInput.text.toString().trim()
         if (prompt.isBlank() || busy) return
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
         val model = selectedModel()
+        val screenImage = pendingScreenshot
         if (model.isBlank()) {
             status.text = getString(R.string.chat_pick_model)
             return
@@ -317,7 +338,8 @@ class ChatActivity : Activity() {
             .putString("model_" + provider.id, model)
             .apply()
         messageInput.setText("")
-        val userBubble = addBubble(prompt, true)
+        pendingScreenshot = null
+        val userBubble = addBubble(if (screenImage != null) "$prompt\\n[Screen image attached]" else prompt, true)
         history.put(JSONObject().put("role", "user").put("content", prompt))
         setBusy(true, getString(R.string.chat_thinking))
         worker.execute {
@@ -325,7 +347,13 @@ class ChatActivity : Activity() {
                 val recentMessages = JSONArray()
                 val firstMessage = (history.length() - 20).coerceAtLeast(0)
                 for (index in firstMessage until history.length()) {
-                    recentMessages.put(history.getJSONObject(index))
+                    val item = history.getJSONObject(index)
+                    if (screenImage != null && index == history.length() - 1) {
+                        val content = JSONArray()
+                            .put(JSONObject().put("type", "text").put("text", prompt.ifBlank { "Analyze this phone screen. Describe what is visible and help me with it. Reply in Arabic." }))
+                            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$screenImage")))
+                        recentMessages.put(JSONObject().put("role", "user").put("content", content))
+                    } else recentMessages.put(item)
                 }
                 val body = JSONObject().put("model", model).put("messages", recentMessages)
                     .put("temperature", 0.7).put("stream", false)
