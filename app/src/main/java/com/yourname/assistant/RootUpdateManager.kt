@@ -67,11 +67,14 @@ object RootUpdateManager {
                 main.post { status("Requesting root installation… Android will verify the APK signature.") }
 
                 val path = apk.absolutePath.replace("'", "'\\''")
-                val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm install -r '$path'"))
-                val output = process.inputStream.bufferedReader().readText()
-                val errorOutput = process.errorStream.bufferedReader().readText()
+                val process = ProcessBuilder("su", "-c", "pm install -r '$path'")
+                    .redirectErrorStream(true)
+                    .start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
                 val exit = process.waitFor()
-                if (exit != 0 || !output.contains("Success")) error((errorOutput + " " + output).trim().ifBlank { "Root installer failed" })
+                if (exit != 0 || !output.contains("Success")) {
+                    error(output.trim().ifBlank { "Root installer failed (exit code $exit)" })
+                }
                 main.post { status("Update installed successfully. Reopen ULTRON.") }
             } catch (e: Exception) {
                 main.post { status("Update failed: " + (e.message ?: "unknown error")) }
