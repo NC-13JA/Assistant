@@ -15,6 +15,7 @@
     <string name="chat_clear">مسح</string>
     <string name="chat_key_storage">يُحفظ مفتاح API مشفّراً على هذا الجهاز.</string>
     <string name="chat_model_hint">اسم النموذج</string>
+    <string name="chat_pick_model">اجلب النماذج واختر واحدًا أولًا.</string>
     <string name="chat_api_key_hint">مفتاح API</string>
     <string name="chat_save_key">حفظ المفتاح</string>
     <string name="chat_fetch_models">جلب النماذج</string>
