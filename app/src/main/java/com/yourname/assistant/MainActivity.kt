@@ -79,6 +79,16 @@ class MainActivity : Activity() {
             setOnClickListener { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }
         }
         heroInfo.addView(chat, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10) })
+        val voice = TextView(this).apply {
+            text = getString(R.string.ultron_voice_button)
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            background = rounded(Color.rgb(105, 20, 30), dp(24).toFloat())
+            setOnClickListener { startActivity(Intent(this@MainActivity, VoiceActivity::class.java)) }
+        }
+        heroInfo.addView(voice, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
         hero.addView(heroInfo, LinearLayout.LayoutParams(0, -2, 1f))
         root.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
 
