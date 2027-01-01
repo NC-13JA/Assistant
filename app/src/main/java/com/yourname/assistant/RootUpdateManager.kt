@@ -53,10 +53,12 @@ object RootUpdateManager {
                 }
                 if (!extracted || apk.length() < 100_000) error("APK was not found in the latest build")
 
-                val flags = if (Build.VERSION.SDK_INT >= 33) PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong())
-                    else @Suppress("DEPRECATION") PackageManager.GET_ACTIVITIES
-                val candidate = app.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
-                    ?: error("Downloaded file is not a valid Android APK")
+                val candidate = if (Build.VERSION.SDK_INT >= 33) {
+                    app.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()))
+                } else {
+                    @Suppress("DEPRECATION")
+                    app.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.GET_ACTIVITIES)
+                } ?: error("Downloaded file is not a valid Android APK")
                 if (candidate.packageName != PACKAGE) error("Package identity mismatch; installation cancelled")
                 val installed = app.packageManager.getPackageInfo(PACKAGE, 0)
                 val candidateVersion = if (Build.VERSION.SDK_INT >= 28) candidate.longVersionCode else @Suppress("DEPRECATION") candidate.versionCode.toLong()
