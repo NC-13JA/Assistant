@@ -162,16 +162,21 @@ private object DeviceLogAnalyzer {
 
     private fun command(shell: String, timeoutSeconds: Long = 12): CommandResult {
         return try {
-            val process = ProcessBuilder("su", "-c", shell).redirectErrorStream(true).start()
-            val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
-            if (!finished) {
-                process.destroy()
-                if (process.isAlive) process.destroyForcibly()
-                return CommandResult("", "Timed out after ${timeoutSeconds}s")
+            val capture = java.io.File.createTempFile("ultron-diagnostics-", ".txt")
+            try {
+                val process = ProcessBuilder("su", "-c", shell).redirectErrorStream(true).redirectOutput(capture).start()
+                val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+                if (!finished) {
+                    process.destroy()
+                    if (process.isAlive) process.destroyForcibly()
+                    return CommandResult("", "Timed out after ${timeoutSeconds}s")
+                }
+                val output = capture.readText()
+                if (process.exitValue() == 0) CommandResult(output)
+                else CommandResult(output, "Command exit code ${process.exitValue()}")
+            } finally {
+                capture.delete()
             }
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            if (process.exitValue() == 0) CommandResult(output)
-            else CommandResult(output, "Command exit code ${process.exitValue()}")
         } catch (e: Exception) {
             CommandResult("", e.message ?: e.javaClass.simpleName)
         }
