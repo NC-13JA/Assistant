@@ -120,7 +120,7 @@ class ChatActivity : Activity() {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
                 val provider = providers[position]
-                val savedModel = getPreferences(MODE_PRIVATE).getString("model_" + provider.id, null)
+                val savedModel = getSharedPreferences("assistant_chat", MODE_PRIVATE).getString("model_" + provider.id, null)
                 modelInput.setText(savedModel ?: provider.defaultModel)
                 keyInput.setText(SecureKeyStore.get(this@ChatActivity, provider.id))
             }
@@ -184,10 +184,10 @@ class ChatActivity : Activity() {
     }
 
     private fun loadProviderSettings() {
-        val selected = getPreferences(MODE_PRIVATE).getInt("provider_index", 0).coerceIn(providers.indices)
+        val selected = getSharedPreferences("assistant_chat", MODE_PRIVATE).getInt("provider_index", 0).coerceIn(providers.indices)
         providerSpinner.setSelection(selected)
         val provider = providers[selected]
-        modelInput.setText(getPreferences(MODE_PRIVATE).getString("model_" + provider.id, provider.defaultModel))
+        modelInput.setText(getSharedPreferences("assistant_chat", MODE_PRIVATE).getString("model_" + provider.id, provider.defaultModel))
         keyInput.setText(SecureKeyStore.get(this, provider.id))
     }
 
@@ -214,7 +214,7 @@ class ChatActivity : Activity() {
         }
         try {
             SecureKeyStore.put(this, provider.id, key)
-            getPreferences(MODE_PRIVATE).edit()
+            getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
                 .putInt("provider_index", providerSpinner.selectedItemPosition)
                 .putString("model_" + provider.id, modelInput.text.toString().trim())
                 .apply()
@@ -249,7 +249,7 @@ class ChatActivity : Activity() {
                         val current = modelInput.text.toString().trim()
                         val chosen = names.firstOrNull { it == current } ?: names.first()
                         modelInput.setText(chosen)
-                        getPreferences(MODE_PRIVATE).edit()
+                        getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
                             .putString("model_" + provider.id, chosen)
                             .apply()
                         setBusy(false, getString(R.string.chat_models_found, names.size, chosen))
@@ -278,7 +278,7 @@ class ChatActivity : Activity() {
             return
         }
         if (SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
-        getPreferences(MODE_PRIVATE).edit()
+        getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
             .putInt("provider_index", providerSpinner.selectedItemPosition)
             .putString("model_" + provider.id, model)
             .apply()
@@ -379,7 +379,7 @@ class ChatActivity : Activity() {
     }
 }
 
-private object SecureKeyStore {
+internal object SecureKeyStore {
     private const val alias = "assistant_api_key_aes"
     private const val prefs = "secure_provider_keys"
 
