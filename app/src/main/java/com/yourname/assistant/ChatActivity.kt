@@ -65,6 +65,24 @@ class ChatActivity : Activity() {
         buildScreen()
         loadProviderSettings()
         showWelcome()
+        handleIncomingScreenIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingScreenIntent(intent)
+    }
+
+    private fun handleIncomingScreenIntent(intent: Intent?) {
+        val image = intent?.getStringExtra("screen_image_base64")
+        if (!image.isNullOrBlank()) {
+            pendingScreenshot = image
+            status.text = getString(R.string.ultron_screen_ready)
+            messageInput.setText(getString(R.string.ultron_screen_prompt))
+        } else if (intent?.getBooleanExtra("screen_capture_error", false) == true) {
+            status.text = getString(R.string.ultron_screen_enable_accessibility)
+        }
     }
 
     private fun buildScreen() {
