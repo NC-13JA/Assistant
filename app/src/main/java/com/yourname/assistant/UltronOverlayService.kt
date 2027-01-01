@@ -139,12 +139,22 @@ class UltronOverlayService : Service() {
                 textSize = 14f
                 setTextColor(Color.WHITE)
                 gravity = Gravity.CENTER
-                setPadding(dp(14), dp(11), dp(14), dp(11))
+                minHeight = dp(50)
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                isFocusable = true
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(48, 25, 32))
+                    cornerRadius = dp(12).toFloat()
+                }
                 setOnClickListener {
                     removeMenu()
                     action()
                 }
-            }, LinearLayout.LayoutParams(dp(190), -2))
+            }, LinearLayout.LayoutParams(dp(190), -2).apply {
+                setMargins(0, dp(3), 0, dp(3))
+            })
         }
         item(getString(R.string.start_chat)) {
             startActivity(
