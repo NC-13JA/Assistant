@@ -30,7 +30,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         const val EXTRA_STATUS = "status"
         const val EXTRA_LEVEL = "level"
         const val ACTION_STOP = "com.yourname.assistant.ULTRON_STOP"
-        private const val CHANNEL = "ultron_voice"
+        private const val CHANNEL = "ultron_voice_v2"
         private const val NOTIFICATION_ID = 731
     }
 
@@ -70,7 +70,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "Ultron voice assistant", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL, "ULTRON persistent notifications", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "ULTRON voice assistant status" }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -78,7 +78,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private fun notification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Ultron voice mode").setContentText(message).setOngoing(true).build()
+            .setContentTitle("ULTRON voice mode").setContentText(message).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).setPriority(Notification.PRIORITY_DEFAULT).build()
     }
 
     private fun publish(message: String, level: Float) {
