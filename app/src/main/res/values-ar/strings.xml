@@ -52,4 +52,13 @@
     <string name="ultron_service_error">تعذّر تشغيل خدمة Ultron الصوتية. تحقق من إذن الميكروفون.</string>
     <string name="ultron_start">تشغيل الوضع الصوتي</string>
     <string name="ultron_stop_button">إيقاف الوضع الصوتي</string>
+    <string name="ultron_float_button">ULTRON العائم</string>
+    <string name="ultron_float_started">تم تشغيل فقاعة ULTRON العائمة.</string>
+    <string name="ultron_screen_permission">إذن تحليل الشاشة</string>
+    <string name="ultron_accessibility_description">يسمح لـ ULTRON بالتقاط الشاشة فقط عند الضغط على تحليل الشاشة.</string>
+    <string name="chat_analyze_screen">تحليل</string>
+    <string name="ultron_screen_capturing">جارٍ التقاط الشاشة الحالية…</string>
+    <string name="ultron_screen_enable_accessibility">فعّل خدمة ULTRON لتحليل الشاشة من إعدادات إمكانية الوصول ثم أعد المحاولة.</string>
+    <string name="ultron_screen_ready">تم إرفاق صورة الشاشة. أرسل سؤالك لتحليلها.</string>
+    <string name="ultron_screen_prompt">حلّل هذه الشاشة واشرح ما يظهر فيها.</string>
 </resources>
