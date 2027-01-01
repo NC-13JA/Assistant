@@ -27,7 +27,7 @@
     <string name="chat_saved_toast">Saved</string>
     <string name="chat_save_failed">Could not save key: %1$s</string>
     <string name="chat_fetching_models">Fetching available models...</string>
-    <string name="chat_models_empty">The provider returned no model list. Enter a model name manually.</string>
+    <string name="chat_models_empty">No models were returned. Check the API key and provider.</string>
     <string name="chat_models_found">Found %1$d models. Selected: %2$s</string>
     <string name="chat_models_failed">Model discovery failed: %1$s</string>
     <string name="chat_save_key_first">Save an API key first.</string>
