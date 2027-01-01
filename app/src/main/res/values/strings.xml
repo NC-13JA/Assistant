@@ -15,6 +15,7 @@
     <string name="chat_clear">Clear</string>
     <string name="chat_key_storage">Your API key is encrypted and stored on this device.</string>
     <string name="chat_model_hint">Model name</string>
+    <string name="chat_pick_model">Fetch models and choose one first.</string>
     <string name="chat_api_key_hint">API key</string>
     <string name="chat_save_key">Save key</string>
     <string name="chat_fetch_models">Fetch models</string>
