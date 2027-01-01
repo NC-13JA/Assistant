@@ -396,7 +396,7 @@ class ChatActivity : Activity() {
     }
 
     private fun importGgufModel(uri: Uri, fileName: String) {
-        val safeBase = fileName.removeSuffix(".gguf").lowercase()
+        val safeBase = fileName.dropLast(5).lowercase()
             .replace(Regex("[^a-z0-9._-]+"), "-").trim('-', '.', '_')
             .take(48).ifBlank { "local-model" }
         val importId = System.currentTimeMillis().toString()
