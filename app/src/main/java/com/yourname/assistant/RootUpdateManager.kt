@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 import java.util.zip.ZipInputStream
 
 object RootUpdateManager {
-    private const val ARTIFACT_URL = "https://nightly.link/NC-13JA/Assistant/workflows/build/main/assistant-launcher-debug.zip"
+    private const val ARTIFACT_URL = "https://nightly.link/NC-13JA/Assistant/workflows/build/main/ULTRON-v0.7.0.zip"
     private const val PACKAGE = "com.yourname.assistant"
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
