@@ -39,6 +39,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private var awake = false
     private var busy = false
     private var stopped = false
+    private var lastNotificationText = ""
 
     override fun onCreate() {
         super.onCreate()
@@ -77,8 +78,11 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         val i = Intent(ACTION_STATUS).setPackage(packageName)
             .putExtra(EXTRA_STATUS, message).putExtra(EXTRA_LEVEL, level)
         sendBroadcast(i)
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID, notification(message))
+        if (message != lastNotificationText) {
+            lastNotificationText = message
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.notify(NOTIFICATION_ID, notification(message))
+        }
     }
 
     private fun listen() {
