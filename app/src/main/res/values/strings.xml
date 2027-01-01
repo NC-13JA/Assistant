@@ -50,4 +50,6 @@
     <string name="ultron_error">Voice request failed: %1$s</string>
     <string name="ultron_permission">Microphone permission is required for voice mode.</string>
     <string name="ultron_service_error">Ultron voice service could not start. Check microphone permission.</string>
+    <string name="ultron_start">Start voice mode</string>
+    <string name="ultron_stop_button">Stop voice mode</string>
 </resources>
