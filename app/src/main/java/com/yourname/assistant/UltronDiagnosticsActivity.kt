@@ -91,13 +91,42 @@ class UltronDiagnosticsActivity : Activity() {
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
 
-private object DeviceLogAnalyzer {
+internal object DeviceLogAnalyzer {
     private data class CommandResult(val output: String, val error: String? = null)
     private val sensitivePatterns = listOf(
         Regex("(?i)(api[_-]?key|access[_-]?token|refresh[_-]?token|password|passwd|authorization)(\\s*[:=]\\s*)([^\\s,;]+)"),
         Regex("(?i)(Bearer\\s+)[A-Za-z0-9._~+/=-]+"),
         Regex("(?i)(https?://[^\\s:@/]+:)[^\\s@/]+@")
     )
+
+    /**
+     * Runs only fixed, read-only commands. The category is selected by UltronCommandRouter;
+     * no text produced by speech recognition or an AI model is ever passed to a shell.
+     */
+    fun quickCheck(category: String): String {
+        val script = when (category) {
+            "root_check" -> "id; echo '===== su binary ====='; command -v su; echo '===== KernelSU ====='; getprop ro.boot.slot_suffix; echo '===== SELinux ====='; getenforce 2>&1"
+            "memory_check" -> "echo '===== RAM ====='; cat /proc/meminfo; echo '===== memory summary ====='; dumpsys meminfo 2>&1 | head -n 100"
+            "storage_check" -> "echo '===== filesystems ====='; df -h 2>&1; echo '===== data mount ====='; grep ' /data ' /proc/mounts 2>&1"
+            "cpu_check" -> "echo '===== CPU ====='; grep -E '^(Processor|model name|Hardware|processor)' /proc/cpuinfo 2>&1 | head -n 50; echo '===== online cores ====='; cat /sys/devices/system/cpu/online 2>&1; echo '===== load ====='; cat /proc/loadavg"
+            "battery_check" -> "echo '===== battery service ====='; dumpsys battery 2>&1; echo '===== power supply ====='; for f in /sys/class/power_supply/battery/{capacity,status,health,temperature,voltage_now}; do [ -r \"\$f\" ] && echo \"\$f: \$(cat \"\$f\")\"; done"
+            "network_check" -> "echo '===== addresses ====='; ip addr 2>&1; echo '===== routes ====='; ip route 2>&1; echo '===== DNS ====='; getprop | grep -i dns"
+            "log_check" -> "logcat -b all -d -v threadtime -t 1200 2>&1 | grep -Ei 'FATAL EXCEPTION|fatal signal|ANR in|watchdog|avc: denied|kernel panic|oom-kill|out of memory| E/| W/' | tail -n 160"
+            else -> return "Unknown diagnostic category: $category"
+        }
+        val result = command(script, if (category == "log_check") 20 else 12)
+        val root = command("id", 5)
+        val rootOk = root.output.contains("uid=0") && root.error == null
+        return buildString {
+            appendLine("ULTRON targeted device check: $category")
+            appendLine("Root permission: " + if (rootOk) "GRANTED (uid=0)" else "NOT CONFIRMED")
+            appendLine("Mode: read-only; no settings or files were changed.")
+            if (!rootOk) appendLine("Root check detail: " + redact(root.output.ifBlank { root.error ?: "No response from su" }))
+            if (result.error != null) appendLine("Command note: " + redact(result.error))
+            appendLine("Collected data:")
+            appendLine(redact(result.output).ifBlank { "(No output returned)" }.take(18000))
+        }
+    }
 
     fun collect(): String {
         val started = System.currentTimeMillis()
