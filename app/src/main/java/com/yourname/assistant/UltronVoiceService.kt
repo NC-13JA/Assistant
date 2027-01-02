@@ -304,20 +304,24 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 val body = JSONObject().put("model", model).put("messages", messages)
                 if (local) body.put("stream", false)
                 val endpoint = bases[provider] + if (local) "/api/chat" else "/chat/completions"
-                val conn = URL(endpoint).openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.connectTimeout = 18000
-                conn.readTimeout = 120000
-                if (key.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $key")
-                conn.setRequestProperty("Content-Type", "application/json")
-                conn.doOutput = true
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code: " + raw.take(300))
-                val parsed = JSONObject(raw)
+                val parsed = if (local) {
+                    OllamaHttp.request("/api/chat", body, 120000)
+                } else {
+                    val conn = URL(endpoint).openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 18000
+                    conn.readTimeout = 120000
+                    if (key.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $key")
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.doOutput = true
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    conn.disconnect()
+                    if (code !in 200..299) throw IllegalStateException("HTTP $code: " + raw.take(300))
+                    JSONObject(raw)
+                }
                 val answer = if (local) parsed.getJSONObject("message").getString("content")
                     else parsed.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                 handler.post { say(answer) }
