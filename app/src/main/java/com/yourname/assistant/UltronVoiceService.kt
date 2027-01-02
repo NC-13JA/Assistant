@@ -35,7 +35,9 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.yourname.assistant.ULTRON_STOP"
         private const val CHANNEL = "ultron_voice_v2"
         private const val NOTIFICATION_ID = 731
-        private const val MAX_RECOGNITION_RETRIES = 5
+        private const val MAX_SEGMENT_MS = 60_000L
+        private const val SILENCE_FINALIZE_MS = 2_000L
+        private const val SEGMENT_FINALIZE_GRACE_MS = 4_000L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -50,6 +52,23 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private var retryCount = 0
     private var retryPending = false
     private var seriousMode = false
+    private val segmentTimeout = Runnable {
+        if (!stopped && listening && !busy) {
+            publish("60-second voice segment reached — processing…", .18f)
+            try { recognizer?.stopListening() } catch (_: Exception) {
+                listening = false
+                scheduleListen(recreateRecognizer = true)
+            }
+            handler.postDelayed({
+                if (!stopped && listening && !busy) {
+                    listening = false
+                    try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) { }
+                    recognizer = null
+                    scheduleListen(recreateRecognizer = true)
+                }
+            }, SEGMENT_FINALIZE_GRACE_MS)
+        }
+    }
     private val modeReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: android.content.Context?, intent: Intent?) {
             if (intent?.action != ACTION_MODE) return
@@ -115,6 +134,8 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
         }
         listening = true
+        handler.removeCallbacks(segmentTimeout)
+        handler.postDelayed(segmentTimeout, MAX_SEGMENT_MS)
         val language = if (Locale.getDefault().language == "ar") "ar-SA" else Locale.getDefault().toLanguageTag()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -125,8 +146,9 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
+            // Ask the platform recognizer to close a speech segment after 2 seconds of silence.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_FINALIZE_MS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_FINALIZE_MS)
         }
         try {
             recognizer?.startListening(intent)
@@ -138,14 +160,12 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun scheduleListen(recreateRecognizer: Boolean = false) {
         if (stopped || retryPending) return
-        if (retryCount >= MAX_RECOGNITION_RETRIES) {
-            publish("Speech recognition failed after $MAX_RECOGNITION_RETRIES attempts. Stop and restart voice mode to retry.", 0f)
-            return
-        }
         retryPending = true
-        val delay = (650L * (1L shl retryCount.coerceIn(0, 4))).coerceAtMost(10000L)
-        retryCount += 1
-        publish("Speech recognition retry $retryCount/$MAX_RECOGNITION_RETRIES", 0f)
+        // Keep recovery alive for the whole user-controlled listening session.
+        // Backoff is bounded so transient Android recognizer failures do not permanently stop ULTRON.
+        retryCount = (retryCount + 1).coerceAtMost(6)
+        val delay = (650L * (1L shl (retryCount - 1))).coerceAtMost(30_000L)
+        publish("Speech recognition reconnecting (attempt $retryCount)…", 0f)
         handler.postDelayed({
             retryPending = false
             if (stopped) return@postDelayed
@@ -167,6 +187,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onError(error: Int) {
+            handler.removeCallbacks(segmentTimeout)
             listening = false
             if (!stopped) {
                 // Recognition windows end on silence and may report transient errors during app changes.
@@ -176,6 +197,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             }
         }
         override fun onResults(results: Bundle?) {
+            handler.removeCallbacks(segmentTimeout)
             listening = false
             retryCount = 0
             val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
