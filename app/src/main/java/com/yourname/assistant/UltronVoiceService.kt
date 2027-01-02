@@ -243,20 +243,78 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 awake = true
                 say(if (Locale.getDefault().language == "ar") "أنا معك، كيف أساعدك؟" else "I'm here. How can I help?")
             } else {
-                // No wake word in this recognition window is normal; listen again.
                 publish("Waiting for “Ultron”", .05f)
                 scheduleListen()
             }
             return
         }
         if (text.isBlank()) { listen(); return }
-        if (handleModeCommand(text)) return
-        if (wakeWord(text) && normalize(text).let { it == "ultron" || it == "اولترون" || it == "الترون" }) {
-            say(if (Locale.getDefault().language == "ar") "تفضل، أنا أسمعك." else "I'm listening.")
-            return
+
+        when (UltronCommandRouter.resolve(text)) {
+            UltronCommandRouter.Action.STOP -> stopUltron()
+            UltronCommandRouter.Action.GREETING ->
+                say(if (isArabic(text)) "أهلاً، أنا معك. ما الذي تريدني أن أفعله؟" else "Hello. I'm ready. What would you like me to do?")
+            UltronCommandRouter.Action.RED_MODE -> applyMode("serious", announce = true)
+            UltronCommandRouter.Action.BLUE_MODE -> applyMode("normal", announce = true)
+            UltronCommandRouter.Action.FULL_SCAN,
+            UltronCommandRouter.Action.ERROR_SCAN,
+            UltronCommandRouter.Action.ROOT_CHECK,
+            UltronCommandRouter.Action.MEMORY_CHECK,
+            UltronCommandRouter.Action.STORAGE_CHECK,
+            UltronCommandRouter.Action.CPU_CHECK,
+            UltronCommandRouter.Action.BATTERY_CHECK,
+            UltronCommandRouter.Action.NETWORK_CHECK,
+            UltronCommandRouter.Action.LOG_CHECK -> runDeviceCheck(text, UltronCommandRouter.resolve(text))
+            UltronCommandRouter.Action.OPEN_APP -> openRequestedApp(text)
+            UltronCommandRouter.Action.CHAT -> ask(text)
         }
-        if (openRequestedApp(text)) return
-        ask(text)
+    }
+
+    /**
+     * Voice requests reach the same read-only diagnostic collector used by the diagnostics screen.
+     * Shell commands are fixed in DeviceLogAnalyzer; neither speech nor model output can supply shell text.
+     */
+    private fun runDeviceCheck(spoken: String, action: UltronCommandRouter.Action) {
+        if (busy) return
+        busy = true
+        val label = when (action) {
+            UltronCommandRouter.Action.ROOT_CHECK -> "Root / KernelSU"
+            UltronCommandRouter.Action.MEMORY_CHECK -> "RAM / memory"
+            UltronCommandRouter.Action.STORAGE_CHECK -> "Storage"
+            UltronCommandRouter.Action.CPU_CHECK -> "CPU"
+            UltronCommandRouter.Action.BATTERY_CHECK -> "Battery"
+            UltronCommandRouter.Action.NETWORK_CHECK -> "Network"
+            UltronCommandRouter.Action.LOG_CHECK -> "System logs"
+            else -> "Full device diagnostics"
+        }
+        publish(if (isArabic(spoken)) "بدأ فحص $label وجمع بيانات حقيقية من الهاتف…" else "Running $label check and collecting live device data…", .2f)
+        worker.execute {
+            val report = try {
+                when (action) {
+                    UltronCommandRouter.Action.FULL_SCAN,
+                    UltronCommandRouter.Action.ERROR_SCAN -> DeviceLogAnalyzer.collect()
+                    UltronCommandRouter.Action.ROOT_CHECK -> DeviceLogAnalyzer.quickCheck("root_check")
+                    UltronCommandRouter.Action.MEMORY_CHECK -> DeviceLogAnalyzer.quickCheck("memory_check")
+                    UltronCommandRouter.Action.STORAGE_CHECK -> DeviceLogAnalyzer.quickCheck("storage_check")
+                    UltronCommandRouter.Action.CPU_CHECK -> DeviceLogAnalyzer.quickCheck("cpu_check")
+                    UltronCommandRouter.Action.BATTERY_CHECK -> DeviceLogAnalyzer.quickCheck("battery_check")
+                    UltronCommandRouter.Action.NETWORK_CHECK -> DeviceLogAnalyzer.quickCheck("network_check")
+                    UltronCommandRouter.Action.LOG_CHECK -> DeviceLogAnalyzer.quickCheck("log_check")
+                    else -> "No diagnostic action was selected."
+                }
+            } catch (e: Exception) {
+                "Diagnostic collection failed: ${e.message ?: e.javaClass.simpleName}"
+            }
+            handler.post {
+                if (stopped) return@post
+                val analysisPrompt = if (isArabic(spoken)) {
+                    "نفّذ الآن تحليل نتائج الفحص الفعلية التالية. اذكر ما تم فحصه، حالة Root، الأخطاء المؤكدة، التحذيرات، وما يحتاج إلى تحقق. لا تفترض وجود مشكلة من دون دليل، ولا تقترح أو تنفذ تغييرات على النظام."
+                } else {
+                    "Analyze the actual device-check results below. State what was checked, root status, confirmed errors, warnings, and what needs verification. Do not infer faults without evidence and do not suggest or perform system modifications."
+                }
+                ask(analysisPrompt, report)
+            }
+        }
     }
 
     private fun handleModeCommand(spoken: String): Boolean {
@@ -332,7 +390,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun isArabic(text: String) = text.any { it in '\u0600'..'\u06FF' }
 
-    private fun ask(prompt: String) {
+    private fun ask(prompt: String, deviceReport: String? = null) {
         busy = true
         publish(if (isArabic(prompt)) "جارٍ التفكير…" else "Thinking…", .25f)
         worker.execute {
@@ -357,9 +415,16 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 val languageRule = if (isArabic(prompt))
                     "The user is speaking Arabic. Answer entirely in clear natural Arabic."
                 else "Reply in the language used by the user."
+                val systemInstruction = "You are ULTRON, a capable Android voice assistant. $languageRule " +
+                    "For ordinary questions, answer helpfully. Device actions are performed only by the app's fixed, read-only diagnostic tools. " +
+                    "Never claim to have checked, changed, opened, fixed, or executed anything unless the app supplies an actual result. " +
+                    "When device diagnostic data is supplied, analyze only that evidence, separate confirmed findings from possible causes, explain unavailable permissions clearly, and never invent values. " +
+                    "Do not output shell commands, do not request arbitrary command execution, and do not recommend destructive changes as an automatic fix."
                 val messages = JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "You are ULTRON, a helpful voice assistant. $languageRule Be concise and useful."))
-                    .put(JSONObject().put("role", "user").put("content", prompt))
+                    .put(JSONObject().put("role", "system").put("content", systemInstruction))
+                    .put(JSONObject().put("role", "user").put("content",
+                        if (deviceReport.isNullOrBlank()) prompt
+                        else prompt + "\\n\\n[ACTUAL DEVICE DIAGNOSTIC RESULTS — READ ONLY]\\n" + deviceReport.take(12000)))
                 val body = JSONObject().put("model", model).put("messages", messages)
                 if (local) body.put("stream", false)
                 val endpoint = bases[provider] + if (local) "/api/chat" else "/chat/completions"
