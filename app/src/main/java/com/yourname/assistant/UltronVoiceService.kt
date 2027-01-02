@@ -28,7 +28,10 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     companion object {
         const val ACTION_STATUS = "com.yourname.assistant.ULTRON_STATUS"
         const val EXTRA_STATUS = "status"
-        const val EXTRA_LEVEL = "level"\n        const val EXTRA_MODE = "mode"\n        const val EXTRA_ANNOUNCE_MODE = "announce_mode"\n        const val ACTION_MODE = "com.yourname.assistant.ULTRON_MODE"
+        const val EXTRA_LEVEL = "level"
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_ANNOUNCE_MODE = "announce_mode"
+        const val ACTION_MODE = "com.yourname.assistant.ULTRON_MODE"
         const val ACTION_STOP = "com.yourname.assistant.ULTRON_STOP"
         private const val CHANNEL = "ultron_voice_v2"
         private const val NOTIFICATION_ID = 731
@@ -45,13 +48,22 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private var listening = false
     private var lastNotificationText = ""
     private var retryCount = 0
-    private var retryPending = false\n    private var seriousMode = false\n    private val modeReceiver = object : android.content.BroadcastReceiver() {\n        override fun onReceive(context: android.content.Context?, intent: Intent?) {\n            if (intent?.action != ACTION_MODE) return\n            applyMode(intent.getStringExtra(EXTRA_MODE) ?: "normal", intent.getBooleanExtra(EXTRA_ANNOUNCE_MODE, false))\n        }\n    }
+    private var retryPending = false
+    private var seriousMode = false
+    private val modeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != ACTION_MODE) return
+            applyMode(intent.getStringExtra(EXTRA_MODE) ?: "normal", intent.getBooleanExtra(EXTRA_ANNOUNCE_MODE, false))
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Waiting for “Ultron”"))
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE), RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE))\n        seriousMode = getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal") == "serious"\n        tts = TextToSpeech(this, this)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE), RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE))
+        seriousMode = getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal") == "serious"
+        tts = TextToSpeech(this, this)
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
             listen()
@@ -214,7 +226,8 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             }
             return
         }
-        if (text.isBlank()) { listen(); return }\n        if (handleModeCommand(text)) return
+        if (text.isBlank()) { listen(); return }
+        if (handleModeCommand(text)) return
         if (wakeWord(text) && normalize(text).let { it == "ultron" || it == "اولترون" || it == "الترون" }) {
             say(if (Locale.getDefault().language == "ar") "تفضل، أنا أسمعك." else "I'm listening.")
             return
@@ -223,7 +236,24 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         ask(text)
     }
 
-    private fun handleModeCommand(spoken: String): Boolean {\n        val n = normalize(spoken)\n        val red = listOf("serious mode", "red mode", "activate red", "deep mode", "الوضع الجاد", "الوضع الاحمر", "النظام الاحمر", "فعل الوضع الجاد", "شغل الوضع الاحمر").any { n.contains(normalize(it)) }\n        val blue = listOf("normal mode", "blue mode", "activate blue", "الوضع العادي", "الوضع الازرق", "النظام الازرق", "فعل الوضع العادي", "شغل الوضع الازرق").any { n.contains(normalize(it)) }\n        if (!red && !blue) return false\n        applyMode(if (red) "serious" else "normal", announce = true)\n        return true\n    }\n\n    private fun applyMode(mode: String, announce: Boolean) {\n        seriousMode = mode == "serious"\n        getSharedPreferences("ultron_modes", MODE_PRIVATE).edit().putString("mode", mode).apply()\n        publish(if (seriousMode) "RED · SERIOUS MODE" else "BLUE · NORMAL MODE", .18f)\n        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_MODE, mode))\n        if (announce) say(if (seriousMode) { if (Locale.getDefault().language == "ar") "تم تفعيل الوضع الأحمر. سأتعامل مع طلباتك بجدية." else "Red serious mode activated. I will handle your requests in serious mode." } else { if (Locale.getDefault().language == "ar") "تم تفعيل الوضع الأزرق. عدنا إلى الوضع العادي." else "Blue normal mode activated. Back to normal mode." })\n    }\n\n    private fun openRequestedApp(spoken: String): Boolean {
+    private fun handleModeCommand(spoken: String): Boolean {
+        val n = normalize(spoken)
+        val red = listOf("serious mode", "red mode", "activate red", "deep mode", "الوضع الجاد", "الوضع الاحمر", "النظام الاحمر", "فعل الوضع الجاد", "شغل الوضع الاحمر").any { n.contains(normalize(it)) }
+        val blue = listOf("normal mode", "blue mode", "activate blue", "الوضع العادي", "الوضع الازرق", "النظام الازرق", "فعل الوضع العادي", "شغل الوضع الازرق").any { n.contains(normalize(it)) }
+        if (!red && !blue) return false
+        applyMode(if (red) "serious" else "normal", announce = true)
+        return true
+    }
+
+    private fun applyMode(mode: String, announce: Boolean) {
+        seriousMode = mode == "serious"
+        getSharedPreferences("ultron_modes", MODE_PRIVATE).edit().putString("mode", mode).apply()
+        publish(if (seriousMode) "RED · SERIOUS MODE" else "BLUE · NORMAL MODE", .18f)
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_MODE, mode))
+        if (announce) say(if (seriousMode) { if (Locale.getDefault().language == "ar") "تم تفعيل الوضع الأحمر. سأتعامل مع طلباتك بجدية." else "Red serious mode activated. I will handle your requests in serious mode." } else { if (Locale.getDefault().language == "ar") "تم تفعيل الوضع الأزرق. عدنا إلى الوضع العادي." else "Blue normal mode activated. Back to normal mode." })
+    }
+
+    private fun openRequestedApp(spoken: String): Boolean {
         val n = normalize(spoken)
         val prefixes = listOf("افتح", "شغل", "قم بفتح", "open", "launch", "start", "run")
         val prefix = prefixes.firstOrNull { n.startsWith(it + " ") } ?: return false
@@ -346,7 +376,9 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         publish(text, .55f)
         val engine = tts
         if (engine == null) { busy = false; listen(); return }
-        if (isArabic(text)) engine.language = Locale("ar") else engine.language = Locale.getDefault()\n        engine.setPitch(if (seriousMode) 0.86f else 1.0f)\n        engine.setSpeechRate(if (seriousMode) 0.92f else 1.0f)
+        if (isArabic(text)) engine.language = Locale("ar") else engine.language = Locale.getDefault()
+        engine.setPitch(if (seriousMode) 0.86f else 1.0f)
+        engine.setSpeechRate(if (seriousMode) 0.92f else 1.0f)
         val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ultron-${System.currentTimeMillis()}")
         if (result == TextToSpeech.ERROR) { busy = false; listen() }
     }
