@@ -36,6 +36,7 @@ class UltronOverlayService : Service() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != UltronVoiceService.ACTION_STATUS) return
             bubble?.setLevel(intent.getFloatExtra(UltronVoiceService.EXTRA_LEVEL, .08f))
+            bubble?.setMode(intent.getStringExtra(UltronVoiceService.EXTRA_MODE) ?: getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal").orEmpty())
             bubble?.setStatus(intent.getStringExtra(UltronVoiceService.EXTRA_STATUS).orEmpty())
         }
     }
@@ -81,6 +82,7 @@ class UltronOverlayService : Service() {
 
         val view = UltronOrbView(this).apply {
             contentDescription = "ULTRON animated floating assistant"
+            setMode(getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal").orEmpty())
             setStatus("Standby")
             setLevel(.08f)
             setOnTouchListener { _, e ->
@@ -156,6 +158,8 @@ class UltronOverlayService : Service() {
                 setMargins(0, dp(3), 0, dp(3))
             })
         }
+        item(getString(R.string.ultron_mode_blue)) { setMode("normal", announce = true) }
+        item(getString(R.string.ultron_mode_red)) { setMode("serious", announce = true) }
         item(getString(R.string.start_chat)) {
             startActivity(
                 Intent(this, ChatActivity::class.java)
@@ -191,6 +195,18 @@ class UltronOverlayService : Service() {
             menu = null
             menuParams = null
         }
+    }
+
+    private fun setMode(mode: String, announce: Boolean = false) {
+        getSharedPreferences("ultron_modes", MODE_PRIVATE).edit().putString("mode", mode).apply()
+        bubble?.setMode(mode)
+        val intent = Intent(UltronVoiceService.ACTION_MODE).setPackage(packageName)
+            .putExtra(UltronVoiceService.EXTRA_MODE, mode)
+            .putExtra(UltronVoiceService.EXTRA_ANNOUNCE_MODE, announce)
+        sendBroadcast(intent)
+        if (announce) sendBroadcast(Intent(UltronVoiceService.ACTION_STATUS).setPackage(packageName)
+            .putExtra(UltronVoiceService.EXTRA_MODE, mode)
+            .putExtra(UltronVoiceService.EXTRA_STATUS, if (mode == "serious") getString(R.string.ultron_mode_red_active) else getString(R.string.ultron_mode_blue_active)))
     }
 
     private fun removeMenu() {
