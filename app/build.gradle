@@ -34,7 +34,6 @@ android {
 
     buildTypes {
         debug {
-            versionNameSuffix '-debug'
             if (hasUltronSigning) {
                 signingConfig signingConfigs.ultron
             }
