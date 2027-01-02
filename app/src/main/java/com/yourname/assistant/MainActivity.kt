@@ -45,6 +45,8 @@ class MainActivity : Activity() {
             val status = intent.getStringExtra(UltronVoiceService.EXTRA_STATUS) ?: getString(R.string.ultron_waiting)
             voiceStatus.text = status
             orb.setLevel(intent.getFloatExtra(UltronVoiceService.EXTRA_LEVEL, .08f))
+            intent.getStringExtra(UltronVoiceService.EXTRA_MODE)?.let { orb.setMode(it) }
+                ?: orb.setMode(getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal").orEmpty())
             val isStopped = status.contains("stopped", true) || status.contains("توقف")
             voiceButton.text = getString(if (isStopped) R.string.ultron_start else R.string.ultron_stop_button)
         }
@@ -90,6 +92,20 @@ class MainActivity : Activity() {
             voiceButton.text = getString(R.string.ultron_start)
             voiceStatus.text = getString(R.string.ultron_stopped)
         } else startUltron()
+    }
+
+    private fun setUltronMode(mode: String) {
+        getSharedPreferences("ultron_modes", MODE_PRIVATE).edit().putString("mode", mode).apply()
+        orb.setMode(mode)
+        sendBroadcast(Intent(UltronVoiceService.ACTION_MODE).setPackage(packageName)
+            .putExtra(UltronVoiceService.EXTRA_MODE, mode)
+            .putExtra(UltronVoiceService.EXTRA_ANNOUNCE_MODE, true))
+        val label = if (mode == "serious") getString(R.string.ultron_mode_red_active)
+            else getString(R.string.ultron_mode_blue_active)
+        voiceStatus.text = label
+        sendBroadcast(Intent(UltronVoiceService.ACTION_STATUS).setPackage(packageName)
+            .putExtra(UltronVoiceService.EXTRA_MODE, mode)
+            .putExtra(UltronVoiceService.EXTRA_STATUS, label))
     }
 
     private fun startUltron() {
@@ -225,6 +241,23 @@ class MainActivity : Activity() {
             }
         }
         secondaryActions.addView(rootLogs, actionParams())
+        val blueMode = TextView(this).apply {
+            text = getString(R.string.ultron_mode_blue)
+            textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(7), dp(8), dp(7), dp(8))
+            background = rounded(Color.rgb(25, 80, 145), dp(22).toFloat())
+            setOnClickListener { setUltronMode("normal") }
+        }
+        secondaryActions.addView(blueMode, actionParams())
+        val redMode = TextView(this).apply {
+            text = getString(R.string.ultron_mode_red)
+            textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(7), dp(8), dp(7), dp(8))
+            background = rounded(Color.rgb(145, 28, 38), dp(22).toFloat())
+            setOnClickListener { setUltronMode("serious") }
+        }
+        secondaryActions.addView(redMode, actionParams())
+        orb.setMode(getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal").orEmpty())
         actions.addView(primaryActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         actions.addView(secondaryActions, LinearLayout.LayoutParams(-1, -2))
         root.addView(toolsToggle, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(5) })
