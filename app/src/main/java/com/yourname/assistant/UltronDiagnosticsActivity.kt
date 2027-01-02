@@ -111,8 +111,15 @@ private object DeviceLogAnalyzer {
             sections["سجل النواة dmesg"] = command("dmesg", 12)
             sections["سجلات أعطال النواة المحفوظة pstore"] =
                 command("for f in /sys/fs/pstore/*; do [ -f \"\$f\" ] || continue; echo \"===== \$f =====\"; cat \"\$f\" 2>/dev/null; done", 10)
+            sections["خصائص أندرويد والنظام getprop"] = command("getprop", 12)
+            sections["معلومات المعالج والنواة"] = command("echo '===== uname ====='; uname -a; echo '===== cpuinfo ====='; cat /proc/cpuinfo", 10)
             sections["الذاكرة"] = command("cat /proc/meminfo", 8)
-            sections["التخزين"] = command("df -h /data /system /vendor 2>&1", 8)
+            sections["التخزين"] = command("df -h 2>&1", 10)
+            sections["نقاط تركيب الأقسام"] = command("cat /proc/mounts", 8)
+            sections["حالة SELinux وسياق الروت"] = command("getenforce 2>&1; id; cat /proc/self/attr/current 2>&1", 8)
+            sections["العمليات الجارية"] = command("ps -A -o USER,PID,PPID,NAME,ARGS 2>&1", 10)
+            sections["واجهات الشبكة والمسارات"] = command("ip addr 2>&1; echo '===== routes ====='; ip route 2>&1; echo '===== listeners ====='; ss -lntup 2>&1", 10)
+            sections["قائمة خدمات أندرويد"] = command("dumpsys -l 2>&1", 10)
             sections["خدمة الحرارة"] = command("dumpsys thermalservice 2>&1", 10)
             sections["خدمة البطارية"] = command("dumpsys battery 2>&1", 10)
         }
