@@ -32,6 +32,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STOP = "com.yourname.assistant.ULTRON_STOP"
         private const val CHANNEL = "ultron_voice_v2"
         private const val NOTIFICATION_ID = 731
+        private const val MAX_RECOGNITION_RETRIES = 5
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -124,9 +125,14 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun scheduleListen(recreateRecognizer: Boolean = false) {
         if (stopped || retryPending) return
+        if (retryCount >= MAX_RECOGNITION_RETRIES) {
+            publish("Speech recognition failed after $MAX_RECOGNITION_RETRIES attempts. Stop and restart voice mode to retry.", 0f)
+            return
+        }
         retryPending = true
         val delay = (650L * (1L shl retryCount.coerceIn(0, 4))).coerceAtMost(10000L)
-        retryCount = (retryCount + 1).coerceAtMost(5)
+        retryCount += 1
+        publish("Speech recognition retry $retryCount/$MAX_RECOGNITION_RETRIES", 0f)
         handler.postDelayed({
             retryPending = false
             if (stopped) return@postDelayed
@@ -290,7 +296,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 val id = ids[provider]
                 val local = id == "ollama"
                 val model = prefs.getString("model_$id", null).orEmpty()
-                    .ifBlank { if (id == "groq") "llama-3.3-70b-versatile" else if (local) "jarvis-direct:latest" else "" }
+                    .ifBlank { if (id == "groq") "llama-3.3-70b-versatile" else "" }
                 val key = SecureKeyStore.get(this, id).orEmpty()
                 if (model.isBlank() || (!local && key.isBlank())) {
                     throw IllegalStateException("Configure your AI provider in Assistant Chat.")
