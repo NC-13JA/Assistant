@@ -90,4 +90,8 @@
     <string name="ollama_copying_model">جارٍ نسخ ملف النموذج: %1$s</string>
     <string name="ollama_model_imported">تم استيراد النموذج واختياره: %1$s</string>
     <string name="ollama_import_failed">فشل استيراد النموذج: %1$s. تحقق من موافقة KernelSU ومن دعم Ollama لصيغة الملف.</string>
+    <string name="ultron_mode_blue">🔵 الأزرق · الوضع العادي</string>
+    <string name="ultron_mode_red">🔴 الأحمر · الوضع الجاد</string>
+    <string name="ultron_mode_blue_active">تم تفعيل الوضع الأزرق العادي</string>
+    <string name="ultron_mode_red_active">تم تفعيل الوضع الأحمر الجاد</string>
 </resources>
