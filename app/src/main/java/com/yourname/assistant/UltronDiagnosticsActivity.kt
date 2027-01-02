@@ -109,7 +109,7 @@ internal object DeviceLogAnalyzer {
             "memory_check" -> "echo '===== RAM ====='; cat /proc/meminfo; echo '===== memory summary ====='; dumpsys meminfo 2>&1 | head -n 100"
             "storage_check" -> "echo '===== filesystems ====='; df -h 2>&1; echo '===== data mount ====='; grep ' /data ' /proc/mounts 2>&1"
             "cpu_check" -> "echo '===== CPU ====='; grep -E '^(Processor|model name|Hardware|processor)' /proc/cpuinfo 2>&1 | head -n 50; echo '===== online cores ====='; cat /sys/devices/system/cpu/online 2>&1; echo '===== load ====='; cat /proc/loadavg"
-            "battery_check" -> "echo '===== battery service ====='; dumpsys battery 2>&1; echo '===== power supply ====='; for f in /sys/class/power_supply/battery/{capacity,status,health,temperature,voltage_now}; do [ -r \"\$f\" ] && echo \"\$f: \$(cat \"\$f\")\"; done"
+            "battery_check" -> "echo '===== battery service ====='; dumpsys battery 2>&1; echo '===== power supply ====='; for f in /sys/class/power_supply/battery/capacity /sys/class/power_supply/battery/status /sys/class/power_supply/battery/health /sys/class/power_supply/battery/temperature /sys/class/power_supply/battery/voltage_now; do [ -r \"\$f\" ] && echo \"\$f: \$(cat \"\$f\")\"; done"
             "network_check" -> "echo '===== addresses ====='; ip addr 2>&1; echo '===== routes ====='; ip route 2>&1; echo '===== DNS ====='; getprop | grep -i dns"
             "log_check" -> "logcat -b all -d -v threadtime -t 1200 2>&1 | grep -Ei 'FATAL EXCEPTION|fatal signal|ANR in|watchdog|avc: denied|kernel panic|oom-kill|out of memory| E/| W/' | tail -n 160"
             else -> return "Unknown diagnostic category: $category"
