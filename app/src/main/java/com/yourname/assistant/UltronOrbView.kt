@@ -24,6 +24,14 @@ class UltronOrbView(context: Context) : View(context) {
     private var phase = 0f
     private var level = .08f
     private var visualState = VisualState.IDLE
+    private var seriousMode = false
+    private val accent: Int get() = if (seriousMode) Color.rgb(255, 55, 65) else Color.rgb(55, 165, 255)
+    private val accentSoft: Int get() = if (seriousMode) Color.rgb(255, 125, 130) else Color.rgb(125, 205, 255)
+
+    fun setMode(mode: String) {
+        seriousMode = mode.equals("serious", ignoreCase = true)
+        postInvalidateOnAnimation()
+    }
 
     private enum class VisualState { IDLE, LISTENING, THINKING, SPEAKING }
 
@@ -63,6 +71,8 @@ class UltronOrbView(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
+    private fun tint(color: Int, alpha: Int) = Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
@@ -82,13 +92,13 @@ class UltronOrbView(context: Context) : View(context) {
             val travel = ((phase / (Math.PI * 2).toFloat() + i / 3f) % 1f)
             val waveRadius = radius * (1.08f + travel * .34f + pulse * .08f)
             val fade = (1f - travel) * (if (visualState == VisualState.IDLE) .42f else .78f)
-            wavePaint.color = Color.argb((fade * 150f).toInt().coerceIn(0, 150), 255, 48, 62)
+            wavePaint.color = tint(accent, (fade * 150f).toInt().coerceIn(0, 150))
             wavePaint.strokeWidth = 1.0f + pulse * 1.8f
             canvas.drawCircle(cx, cy, waveRadius, wavePaint)
             // Small moving signal markers give the rings the same technical HUD language.
             val angle = phase * (if (visualState == VisualState.THINKING) 1.7f else 1f) + i * 2.1f
             val markerRadius = waveRadius
-            dot.color = Color.argb((fade * 220f).toInt().coerceIn(0, 220), 255, 112, 120)
+            dot.color = tint(accentSoft, (fade * 220f).toInt().coerceIn(0, 220))
             canvas.drawCircle(
                 cx + cos(angle.toDouble()).toFloat() * markerRadius,
                 cy + sin(angle.toDouble()).toFloat() * markerRadius,
@@ -101,8 +111,8 @@ class UltronOrbView(context: Context) : View(context) {
             shader = RadialGradient(
                 cx, cy, radius * 1.28f,
                 intArrayOf(
-                    Color.argb((55 + level * 70).toInt(), 255, 18, 28),
-                    Color.argb(18, 130, 0, 8),
+                    tint(accent, (55 + level * 70).toInt()),
+                    tint(accent, 18),
                     Color.TRANSPARENT
                 ),
                 floatArrayOf(0f, .58f, 1f),
@@ -148,18 +158,18 @@ class UltronOrbView(context: Context) : View(context) {
                 canvas.drawLine(q.first, q.second, down.first, down.second, line)
                 if (lon % 2 == 0) {
                     val diagonal = projected[lat + 1][(lon + 1) % lonCount]!!
-                    line.color = Color.argb((35 + front * 95).toInt(), 255, 55, 62)
+                    line.color = tint(accent, (35 + front * 95).toInt())
                     canvas.drawLine(q.first, q.second, diagonal.first, diagonal.second, line)
                 }
             }
             if (lat in 1 until latCount && lon % 2 == 0) {
-                dot.color = Color.argb((80 + front * 175).toInt(), 255, 100, 105)
+                dot.color = tint(accentSoft, (80 + front * 175).toInt())
                 val size = 1.2f + front * 1.7f + level * 1.3f
                 canvas.drawCircle(q.first, q.second, size, dot)
             }
         }
 
-        line.color = Color.argb(115, 255, 70, 75)
+        line.color = tint(accent, 115)
         line.strokeWidth = 2f
         for (i in 0 until 96) {
             val a = i * Math.PI * 2 / 96
@@ -171,10 +181,10 @@ class UltronOrbView(context: Context) : View(context) {
             )
         }
 
-        dot.color = Color.argb((55 + level * 80).toInt(), 255, 0, 12)
+        dot.color = tint(accent, (55 + level * 80).toInt())
         canvas.drawCircle(cx, cy, 34f.coerceAtMost(radius * 1.08f) + level * 8f, dot)
         dot.color = Color.WHITE
-        dot.setShadowLayer(18f + level * 16f, 0f, 0f, Color.RED)
+        dot.setShadowLayer(18f + level * 16f, 0f, 0f, accent)
         canvas.drawCircle(cx, cy, 13f.coerceAtMost(radius * .43f) + level * 2f, dot)
         dot.clearShadowLayer()
     }
