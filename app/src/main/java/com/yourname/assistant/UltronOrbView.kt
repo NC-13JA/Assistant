@@ -148,8 +148,8 @@ class UltronOrbView(context: Context) : View(context) {
             val next = projected[lat][(lon + 1) % lonCount]!!
             val front = ((p.z + 1f) / 2f).coerceIn(0f, 1f)
             line.color = Color.argb(
-                (45 + front * 145).toInt(), 255,
-                (30 + front * 28).toInt(), (38 + front * 35).toInt()
+                (45 + front * 145).toInt(), Color.red(accent),
+                (Color.green(accent) * (.45f + front * .55f)).toInt(), (Color.blue(accent) * (.45f + front * .55f)).toInt()
             )
             line.strokeWidth = .65f + front * .65f + level * .5f
             canvas.drawLine(q.first, q.second, next.first, next.second, line)
