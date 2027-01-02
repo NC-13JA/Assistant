@@ -31,4 +31,11 @@ class UltronCommandRouterTest {
         assertEquals(UltronCommandRouter.Action.RED_MODE, UltronCommandRouter.resolve("فعل الوضع الجاد"))
         assertEquals(UltronCommandRouter.Action.BLUE_MODE, UltronCommandRouter.resolve("activate blue"))
     }
+    @Test fun errorRequestsAndAppLaunchAreRouted() {
+        assertEquals(UltronCommandRouter.Action.FULL_SCAN, UltronCommandRouter.resolve("check for errors"))
+        assertEquals(UltronCommandRouter.Action.OPEN_APP, UltronCommandRouter.resolve("open WhatsApp"))
+        assertEquals(UltronCommandRouter.Action.OPEN_APP, UltronCommandRouter.resolve("شغل كروم"))
+        assertEquals(UltronCommandRouter.Action.STOP, UltronCommandRouter.resolve("Ultron stop"))
+    }
+
 }
