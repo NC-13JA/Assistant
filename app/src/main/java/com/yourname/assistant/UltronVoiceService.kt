@@ -249,6 +249,10 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             return
         }
         if (text.isBlank()) { listen(); return }
+        if (wakeWord(text) && normalize(text).let { it == "ultron" || it == "اولترون" || it == "الترون" }) {
+            say(if (isArabic(text)) "تفضل، أنا أسمعك. قل ما تريد فحصه أو تنفيذه." else "I'm listening. Tell me what you want me to check or do.")
+            return
+        }
 
         when (UltronCommandRouter.resolve(text)) {
             UltronCommandRouter.Action.STOP -> stopUltron()
