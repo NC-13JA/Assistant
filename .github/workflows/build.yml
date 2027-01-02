@@ -69,7 +69,7 @@ jobs:
           printf 'ANDROID_KEY_PASSWORD=%s\\n' "$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Verify persistent signing configuration on signed branch builds
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ github.event_name == 'push' }}
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -88,7 +88,7 @@ jobs:
         run: gradle assembleDebug
 
       - name: Verify APK signature
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ github.event_name == 'push' }}
         run: apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
