@@ -380,12 +380,8 @@ class ChatActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != PICK_MODEL_FILE || resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        val name = queryDisplayName(uri) ?: "local-model.gguf"
-        if (!name.lowercase().endsWith(".gguf")) {
-            status.text = getString(R.string.ollama_gguf_required)
-            return
-        }
-        importGgufModel(uri, name)
+        val name = queryDisplayName(uri) ?: "local-model"
+        importModelFile(uri, name)
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -396,12 +392,17 @@ class ChatActivity : Activity() {
         } catch (_: Exception) { null }
     }
 
-    private fun importGgufModel(uri: Uri, fileName: String) {
-        val safeBase = fileName.dropLast(5).lowercase()
+    private fun importModelFile(uri: Uri, fileName: String) {
+        val dot = fileName.lastIndexOf('.')
+        val hasExtension = dot > 0 && dot < fileName.lastIndex
+        val rawBase = if (hasExtension) fileName.substring(0, dot) else fileName
+        val extension = if (hasExtension) "." + fileName.substring(dot + 1)
+            .lowercase().replace(Regex("[^a-z0-9]+"), "").take(12) else ""
+        val safeBase = rawBase.lowercase()
             .replace(Regex("[^a-z0-9._-]+"), "-").trim('-', '.', '_')
             .take(48).ifBlank { "local-model" }
         val importId = System.currentTimeMillis().toString()
-        val storedFileName = "ultron-$safeBase-$importId.gguf"
+        val storedFileName = "ultron-$safeBase-$importId$extension"
         val modelName = "ultron-$safeBase-$importId:latest"
         setBusy(true, getString(R.string.ollama_copying_model, fileName))
         worker.execute {
@@ -530,27 +531,10 @@ class ChatActivity : Activity() {
         }
     }
 
-    /**
-     * Try both Android loopback host spellings. Some Android resolver/network
-     * configurations handle localhost differently from the numeric loopback.
-     * No external host or network is used.
-     */
-    private fun requestOllama(path: String, body: JSONObject?, readTimeoutMs: Int = 45000): JSONObject {
-        val hosts = listOf("http://127.0.0.1:11434", "http://localhost:11434")
-        var lastError: Exception? = null
-        for (host in hosts) {
-            try {
-                return request(host + path, "", body, readTimeoutMs)
-            } catch (e: Exception) {
-                lastError = e
-            }
-        }
-        throw IllegalStateException(
-            "Cannot reach local Ollama at 127.0.0.1 or localhost: " +
-                (lastError?.message ?: "connection failed"),
-            lastError
-        )
-    }
+    /** Local loopback first, then the KernelSU/Termux root transport fallback. */
+    private fun requestOllama(path: String, body: JSONObject?, readTimeoutMs: Int = 45000): JSONObject =
+        OllamaHttp.request(path, body, readTimeoutMs)
+
 
     private fun request(url: String, apiKey: String, body: JSONObject?, readTimeoutMs: Int = 45000): JSONObject {
         val connection = URL(url).openConnection() as HttpURLConnection
