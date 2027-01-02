@@ -76,7 +76,13 @@ internal object UltronCommandRouter {
                 "هل توجد اخطاء", "اكتشف المشاكل", "افحص الجهاز", "فحص الجهاز",
                 "run diagnostics", "full device scan", "scan my phone", "check my phone",
                 "check system", "system diagnostics", "find system errors", "scan device",
-                "analyze my phone", "system health"))
+                "analyze my phone", "system health", "افحص اخطاء النظام", "افحص اخطاء الهاتف",
+                "ما خطب الهاتف", "ما مشكلة الهاتف", "الهاتف بطيء", "هاتف بطيء",
+                "الهاتف يعلق", "الهاتف يتجمد", "الهاتف يسخن", "حرارة الهاتف مرتفعة",
+                "البطارية تنفد بسرعة", "الجهاز يعيد التشغيل", "التطبيقات تنهار",
+                "phone is slow", "my phone is lagging", "phone keeps freezing",
+                "phone is overheating", "battery drains fast", "apps keep crashing",
+                "my phone has a problem", "what is wrong with my phone"))
             return Action.FULL_SCAN
 
         if (hasAny(n, "افتح ", "شغل ", "قم بفتح ", "open ", "launch ", "start app "))
