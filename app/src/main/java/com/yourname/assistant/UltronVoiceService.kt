@@ -57,11 +57,12 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
+    @Suppress("DEPRECATION")
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Waiting for “Ultron”"))
-        if (Build.VERSION.SDK_INT >= 33) registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE), RECEIVER_NOT_EXPORTED) else @Suppress("DEPRECATION") registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE))
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE), RECEIVER_NOT_EXPORTED) else registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE))
         seriousMode = getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal") == "serious"
         tts = TextToSpeech(this, this)
         if (SpeechRecognizer.isRecognitionAvailable(this)) {
@@ -408,7 +409,9 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         stopSelf()
     }
 
+    @Suppress("DEPRECATION")
     override fun onDestroy() {
+        try { unregisterReceiver(modeReceiver) } catch (_: Exception) { }
         stopped = true
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) { }
