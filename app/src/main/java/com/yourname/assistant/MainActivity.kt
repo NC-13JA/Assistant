@@ -163,6 +163,10 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
         }
+        val modeActions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
         toolsToggle.text = "⌄  ${getString(R.string.ultron_tools)}"
         toolsToggle.minHeight = dp(44)
         toolsToggle.setOnClickListener {
@@ -248,7 +252,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(25, 80, 145), dp(22).toFloat())
             setOnClickListener { setUltronMode("normal") }
         }
-        secondaryActions.addView(blueMode, actionParams())
+        modeActions.addView(blueMode, actionParams())
         val redMode = TextView(this).apply {
             text = getString(R.string.ultron_mode_red)
             textSize = 10f; gravity = Gravity.CENTER
@@ -256,10 +260,11 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(145, 28, 38), dp(22).toFloat())
             setOnClickListener { setUltronMode("serious") }
         }
-        secondaryActions.addView(redMode, actionParams())
+        modeActions.addView(redMode, actionParams())
         orb.setMode(getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal").orEmpty())
         actions.addView(primaryActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         actions.addView(secondaryActions, LinearLayout.LayoutParams(-1, -2))
+        actions.addView(modeActions, LinearLayout.LayoutParams(-1, -2))
         root.addView(toolsToggle, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(5) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
