@@ -43,7 +43,7 @@ class ChatActivity : Activity() {
         AiProvider("groq", R.string.provider_groq, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
         AiProvider("gemini", R.string.provider_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", ""),
         AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", ""),
-        AiProvider("ollama", R.string.provider_ollama, "http://localhost:11434", "jarvis-direct:latest")
+        AiProvider("ollama", R.string.provider_ollama, "http://127.0.0.1:11434", "")
     )
     private val nonChatHints = listOf(
         "whisper", "tts", "orpheus", "guard", "embed",
@@ -324,7 +324,7 @@ class ChatActivity : Activity() {
                         }
                     }
                 } catch (e: Exception) {
-                    runOnUiThread { setBusy(false, getString(R.string.ollama_connection_failed, e.message ?: "connection error")) }
+                    runOnUiThread { setBusy(false, e.message ?: "Ollama connection failed") }
                 }
             }
             return
@@ -486,7 +486,7 @@ class ChatActivity : Activity() {
             .putString("model_" + provider.id, model).apply()
         messageInput.setText("")
         pendingScreenshot = null
-        val userBubble = addBubble(if (screenImage != null) "$prompt\\n[Screen image attached]" else prompt, true)
+        val userBubble = addBubble(if (screenImage != null) "$prompt\n[Screen image attached]" else prompt, true)
         history.put(JSONObject().put("role", "user").put("content", prompt))
         setBusy(true, getString(R.string.chat_thinking))
         worker.execute {
@@ -525,7 +525,7 @@ class ChatActivity : Activity() {
                 if (history.length() > 0) history.remove(history.length() - 1)
                 runOnUiThread {
                     transcript.removeView(userBubble)
-                    setBusy(false, getString(R.string.chat_request_failed, e.message ?: "unknown error"))
+                    setBusy(false, if (provider.id == "ollama") e.message ?: "Ollama request failed" else getString(R.string.chat_request_failed, e.message ?: "unknown error"))
                 }
             }
         }
