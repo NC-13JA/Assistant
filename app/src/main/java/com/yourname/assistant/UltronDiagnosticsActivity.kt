@@ -105,7 +105,7 @@ internal object DeviceLogAnalyzer {
      */
     fun quickCheck(category: String): String {
         val script = when (category) {
-            "root_check" -> "id; echo '===== su binary ====='; command -v su; echo '===== KernelSU ====='; getprop ro.boot.slot_suffix; echo '===== SELinux ====='; getenforce 2>&1"
+            "root_check" -> "echo '===== effective identity ====='; id; echo '===== su binary ====='; command -v su; echo '===== KernelSU daemon ====='; command -v ksud 2>&1; for f in /data/adb/ksu/bin/ksud /data/adb/ksud /data/adb/ksu/ksud; do [ -x \"\$f\" ] && echo \"KernelSU daemon found: \$f\"; done; echo '===== KernelSU data ====='; ls -ld /data/adb/ksu 2>&1; echo '===== SELinux ====='; getenforce 2>&1"
             "memory_check" -> "echo '===== RAM ====='; cat /proc/meminfo; echo '===== memory summary ====='; dumpsys meminfo 2>&1 | head -n 100"
             "storage_check" -> "echo '===== filesystems ====='; df -h 2>&1; echo '===== data mount ====='; grep ' /data ' /proc/mounts 2>&1"
             "cpu_check" -> "echo '===== CPU ====='; grep -E '^(Processor|model name|Hardware|processor)' /proc/cpuinfo 2>&1 | head -n 50; echo '===== online cores ====='; cat /sys/devices/system/cpu/online 2>&1; echo '===== load ====='; cat /proc/loadavg"
