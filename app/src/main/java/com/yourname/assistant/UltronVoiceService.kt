@@ -395,6 +395,12 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun say(text: String) {
         if (stopped) return
+        // Never leave the recognizer active while ULTRON is speaking (prevents self-capture).
+        if (listening) {
+            try { recognizer?.cancel() } catch (_: Exception) { }
+            listening = false
+        }
+        handler.removeCallbacks(segmentTimeout)
         busy = true
         publish(text, .55f)
         val engine = tts
