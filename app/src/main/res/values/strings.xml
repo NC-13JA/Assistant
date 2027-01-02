@@ -37,6 +37,12 @@
     <string name="provider_groq">Groq</string>
     <string name="provider_gemini">Google Gemini</string>
     <string name="provider_xai">xAI Grok</string>
+    <string name="provider_ollama">Ollama · Local</string>
+    <string name="ollama_local_hint">Local Ollama · no API key required</string>
+    <string name="ollama_no_key_needed">Ollama runs locally; no API key is needed.</string>
+    <string name="ollama_fetching">Finding models on this phone…</string>
+    <string name="ollama_connection_failed">Cannot connect to Ollama: %1$s</string>
+    <string name="ollama_image_not_supported">The selected local model does not support screen images. Choose a vision-capable model to analyze screenshots.</string>
 
     <string name="ultron_voice_button">ULTRON · Voice mode</string>
     <string name="ultron_waiting">Say “Ultron” to wake me</string>
@@ -63,8 +69,29 @@
     <string name="ultron_screen_prompt">Analyze this screen and explain what I am seeing.</string>
     <string name="ultron_root_update">Update with root</string>
     <string name="ultron_tools">ULTRON tools</string>
-    <string name="ultron_root_logs">Root diagnostics</string>
+    <string name="ultron_root_logs">Analyze phone logs</string>
+    <string name="ultron_diagnostics_title">ULTRON · Device diagnostics</string>
+    <string name="ultron_diagnostics_hint">Read-only scan of Android logs and available kernel/device diagnostics. Grant superuser access to ULTRON in KernelSU when prompted.</string>
+    <string name="ultron_diagnostics_run">Run full device scan</string>
+    <string name="ultron_diagnostics_running">Scanning device…</string>
+    <string name="ultron_diagnostics_run_again">Scan again</string>
+    <string name="ultron_diagnostics_copy">Copy report</string>
+    <string name="ultron_diagnostics_empty">Run a scan first.</string>
+    <string name="ultron_diagnostics_copied">Report copied.</string>
+    <string name="ultron_diagnostics_ready">Press “Run full device scan” to collect the available diagnostics.</string>
+    <string name="ultron_diagnostics_collecting">Checking root access and collecting device logs…</string>
     <string name="ultron_root_logs_toggle">Root diagnostics toggle requested. Grant Magisk permission when prompted.</string>
     <string name="ultron_overlay_analyze">Analyze current screen</string>
     <string name="ultron_overlay_hide">Close floating assistant</string>
+    <string name="ollama_browse_model">Browse model file</string>
+    <string name="ollama_browse_only_local">Choose Ollama as the provider to import a local model file.</string>
+    <string name="ollama_picker_failed">Could not open file picker: %1$s</string>
+    <string name="ollama_gguf_required">Select a local model file. The file extension is preserved; Ollama validates supported formats.</string>
+    <string name="ollama_copying_model">Copying model file: %1$s</string>
+    <string name="ollama_model_imported">Model imported and selected: %1$s</string>
+    <string name="ollama_import_failed">Model import failed: %1$s. Check KernelSU approval and that Ollama supports this file format.</string>
+    <string name="ultron_mode_blue">🔵 Blue · Normal mode</string>
+    <string name="ultron_mode_red">🔴 Red · Serious mode</string>
+    <string name="ultron_mode_blue_active">Blue normal mode active</string>
+    <string name="ultron_mode_red_active">Red serious mode active</string>
 </resources>

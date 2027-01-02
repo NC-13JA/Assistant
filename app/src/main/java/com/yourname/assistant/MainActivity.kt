@@ -45,9 +45,10 @@ class MainActivity : Activity() {
             val status = intent.getStringExtra(UltronVoiceService.EXTRA_STATUS) ?: getString(R.string.ultron_waiting)
             voiceStatus.text = status
             orb.setLevel(intent.getFloatExtra(UltronVoiceService.EXTRA_LEVEL, .08f))
-            if (status.contains("stopped", true) || status.contains("paused", true) || status.contains("opening", true) || status.contains("جارٍ فتح") || status.contains("توقف")) {
-                voiceButton.text = getString(R.string.ultron_start)
-            }
+            intent.getStringExtra(UltronVoiceService.EXTRA_MODE)?.let { orb.setMode(it) }
+                ?: orb.setMode(getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal").orEmpty())
+            val isStopped = status.contains("stopped", true) || status.contains("توقف")
+            voiceButton.text = getString(if (isStopped) R.string.ultron_start else R.string.ultron_stop_button)
         }
     }
 
@@ -73,9 +74,17 @@ class MainActivity : Activity() {
     }
 
     private fun toggleVoice() {
+        val needed = mutableListOf<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            needed.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        if (needed.isNotEmpty()) {
             pendingVoiceStart = true
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 701)
+            requestPermissions(needed.toTypedArray(), 701)
             return
         }
         if (voiceButton.text == getString(R.string.ultron_stop_button)) {
@@ -83,6 +92,20 @@ class MainActivity : Activity() {
             voiceButton.text = getString(R.string.ultron_start)
             voiceStatus.text = getString(R.string.ultron_stopped)
         } else startUltron()
+    }
+
+    private fun setUltronMode(mode: String) {
+        getSharedPreferences("ultron_modes", MODE_PRIVATE).edit().putString("mode", mode).apply()
+        orb.setMode(mode)
+        sendBroadcast(Intent(UltronVoiceService.ACTION_MODE).setPackage(packageName)
+            .putExtra(UltronVoiceService.EXTRA_MODE, mode)
+            .putExtra(UltronVoiceService.EXTRA_ANNOUNCE_MODE, true))
+        val label = if (mode == "serious") getString(R.string.ultron_mode_red_active)
+            else getString(R.string.ultron_mode_blue_active)
+        voiceStatus.text = label
+        sendBroadcast(Intent(UltronVoiceService.ACTION_STATUS).setPackage(packageName)
+            .putExtra(UltronVoiceService.EXTRA_MODE, mode)
+            .putExtra(UltronVoiceService.EXTRA_STATUS, label))
     }
 
     private fun startUltron() {
@@ -127,11 +150,38 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
         }
         val actions = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.VERTICAL
             visibility = View.GONE
+            alpha = 0f
         }
+        val primaryActions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val secondaryActions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val modeActions = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            orientation = LinearLayout.HORIZONTAL
+        }
+        toolsToggle.text = "⌄  ${getString(R.string.ultron_tools)}"
+        toolsToggle.minHeight = dp(44)
         toolsToggle.setOnClickListener {
-            actions.visibility = if (actions.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            if (actions.visibility != View.VISIBLE) {
+                toolsToggle.text = "⌃  ${getString(R.string.ultron_tools)}"
+                actions.visibility = View.VISIBLE
+                actions.alpha = 0f
+                actions.translationY = -dp(8).toFloat()
+                actions.animate().alpha(1f).translationY(0f).setDuration(190).start()
+            } else {
+                toolsToggle.text = "⌄  ${getString(R.string.ultron_tools)}"
+                actions.animate().alpha(0f).translationY(-dp(6).toFloat()).setDuration(150)
+                    .withEndAction { actions.visibility = View.GONE; actions.translationY = 0f }
+                    .start()
+            }
         }
         voiceButton = TextView(this).apply {
             text = getString(R.string.ultron_start)
@@ -140,7 +190,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(125, 24, 34), dp(22).toFloat())
             setOnClickListener { toggleVoice() }
         }
-        actions.addView(voiceButton)
+        primaryActions.addView(voiceButton, actionParams())
         val chat = TextView(this).apply {
             text = getString(R.string.start_chat)
             textSize = 12f; gravity = Gravity.CENTER
@@ -148,7 +198,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(92, 18, 27), dp(22).toFloat())
             setOnClickListener { startActivity(Intent(this@MainActivity, ChatActivity::class.java)) }
         }
-        actions.addView(chat)
+        primaryActions.addView(chat, actionParams())
         val floating = TextView(this).apply {
             text = getString(R.string.ultron_float_button)
             textSize = 11f; gravity = Gravity.CENTER
@@ -163,7 +213,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        actions.addView(floating)
+        primaryActions.addView(floating, actionParams())
         val screenAccess = TextView(this).apply {
             text = getString(R.string.ultron_screen_permission)
             textSize = 10f; gravity = Gravity.CENTER
@@ -171,7 +221,7 @@ class MainActivity : Activity() {
             background = rounded(Color.rgb(75, 20, 30), dp(22).toFloat())
             setOnClickListener { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         }
-        actions.addView(screenAccess)
+        secondaryActions.addView(screenAccess, actionParams())
         val rootUpdate = TextView(this).apply {
             text = getString(R.string.ultron_root_update)
             textSize = 11f; gravity = Gravity.CENTER
@@ -184,26 +234,39 @@ class MainActivity : Activity() {
                 }
             }
         }
-        actions.addView(rootUpdate)
+        secondaryActions.addView(rootUpdate, actionParams())
         val rootLogs = TextView(this).apply {
             text = getString(R.string.ultron_root_logs)
             textSize = 11f; gravity = Gravity.CENTER
             setTextColor(Color.WHITE); setPadding(dp(10), dp(8), dp(10), dp(8))
             background = rounded(Color.rgb(75, 20, 30), dp(22).toFloat())
             setOnClickListener {
-                val intent = Intent(this@MainActivity, UltronRootLogService::class.java)
-                try {
-                    if (UltronRootLogService.isRunning) stopService(intent)
-                    else if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
-                    Toast.makeText(this@MainActivity, R.string.ultron_root_logs_toggle, Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity, e.message ?: "Root log service failed", Toast.LENGTH_LONG).show()
-                }
+                startActivity(Intent(this@MainActivity, UltronDiagnosticsActivity::class.java))
             }
         }
-        actions.addView(rootLogs)
-        root.addView(toolsToggle, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
-        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        secondaryActions.addView(rootLogs, actionParams())
+        val blueMode = TextView(this).apply {
+            text = getString(R.string.ultron_mode_blue)
+            textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(7), dp(8), dp(7), dp(8))
+            background = rounded(Color.rgb(25, 80, 145), dp(22).toFloat())
+            setOnClickListener { setUltronMode("normal") }
+        }
+        modeActions.addView(blueMode, actionParams())
+        val redMode = TextView(this).apply {
+            text = getString(R.string.ultron_mode_red)
+            textSize = 10f; gravity = Gravity.CENTER
+            setTextColor(Color.WHITE); setPadding(dp(7), dp(8), dp(7), dp(8))
+            background = rounded(Color.rgb(145, 28, 38), dp(22).toFloat())
+            setOnClickListener { setUltronMode("serious") }
+        }
+        modeActions.addView(redMode, actionParams())
+        orb.setMode(getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal").orEmpty())
+        actions.addView(primaryActions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        actions.addView(secondaryActions, LinearLayout.LayoutParams(-1, -2))
+        actions.addView(modeActions, LinearLayout.LayoutParams(-1, -2))
+        root.addView(toolsToggle, LinearLayout.LayoutParams(-1, dp(46)).apply { bottomMargin = dp(5) })
+        root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
 
         val appHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -298,13 +361,25 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 701 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && pendingVoiceStart) {
-            pendingVoiceStart = false
-            startUltron()
-        } else if (requestCode == 701) {
-            pendingVoiceStart = false
-            voiceStatus.text = getString(R.string.ultron_permission)
+        if (requestCode == 701) {
+            val audioGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            val notificationsGranted = Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (audioGranted && pendingVoiceStart) {
+                pendingVoiceStart = false
+                startUltron()
+                if (!notificationsGranted) {
+                    Toast.makeText(this, "لإظهار الإشعار الدائم، اسمح بإشعارات ULTRON من إعدادات التطبيق.", Toast.LENGTH_LONG).show()
+                }
+            } else {
+                pendingVoiceStart = false
+                voiceStatus.text = getString(R.string.ultron_permission)
+            }
         }
+    }
+
+    private fun actionParams() = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+        setMargins(dp(3), dp(2), dp(3), dp(2))
     }
 
     private fun label(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {

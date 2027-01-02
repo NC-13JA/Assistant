@@ -37,6 +37,12 @@
     <string name="provider_groq">Groq</string>
     <string name="provider_gemini">Google Gemini</string>
     <string name="provider_xai">xAI Grok</string>
+    <string name="provider_ollama">Ollama · محلي</string>
+    <string name="ollama_local_hint">Ollama محلي · لا يحتاج إلى مفتاح API</string>
+    <string name="ollama_no_key_needed">يعمل Ollama محلياً ولا يحتاج إلى مفتاح API.</string>
+    <string name="ollama_fetching">جارٍ البحث عن النماذج على الهاتف…</string>
+    <string name="ollama_connection_failed">تعذر الاتصال بـ Ollama: %1$s</string>
+    <string name="ollama_image_not_supported">النموذج المحلي المختار لا يدعم صور الشاشة. اختر نموذجاً يدعم الرؤية لتحليل الصور.</string>
 
     <string name="ultron_voice_button">ULTRON · المحادثة الصوتية</string>
     <string name="ultron_waiting">قل «Ultron» لتنشيطي</string>
@@ -63,8 +69,29 @@
     <string name="ultron_screen_prompt">حلّل هذه الشاشة واشرح ما يظهر فيها.</string>
     <string name="ultron_root_update">تحديث ULTRON بالروت</string>
     <string name="ultron_tools">أدوات ULTRON</string>
-    <string name="ultron_root_logs">تشخيص الروت</string>
+    <string name="ultron_root_logs">تحليل سجلات الهاتف</string>
+    <string name="ultron_diagnostics_title">ULTRON · تشخيص الهاتف</string>
+    <string name="ultron_diagnostics_hint">فحص محلي للقراءة فقط لسجلات أندرويد وتشخيصات النواة والجهاز المتاحة. امنح ULTRON صلاحية المستخدم الخارق من KernelSU عند ظهور الطلب.</string>
+    <string name="ultron_diagnostics_run">بدء الفحص الشامل للهاتف</string>
+    <string name="ultron_diagnostics_running">جارٍ فحص الهاتف…</string>
+    <string name="ultron_diagnostics_run_again">إعادة الفحص</string>
+    <string name="ultron_diagnostics_copy">نسخ التقرير</string>
+    <string name="ultron_diagnostics_empty">ابدأ الفحص أولاً.</string>
+    <string name="ultron_diagnostics_copied">تم نسخ التقرير.</string>
+    <string name="ultron_diagnostics_ready">اضغط «بدء الفحص الشامل للهاتف» لجمع بيانات التشخيص المتاحة.</string>
+    <string name="ultron_diagnostics_collecting">جارٍ التحقق من الروت وجمع سجلات الهاتف…</string>
     <string name="ultron_root_logs_toggle">تم طلب تبديل التشخيص. وافق على صلاحية Magisk عند ظهور الطلب.</string>
     <string name="ultron_overlay_analyze">تحليل الشاشة الحالية</string>
     <string name="ultron_overlay_hide">إغلاق المساعد العائم</string>
+    <string name="ollama_browse_model">تصفح الملفات</string>
+    <string name="ollama_browse_only_local">اختر Ollama كمزوّد قبل استيراد ملف نموذج محلي.</string>
+    <string name="ollama_picker_failed">تعذّر فتح مدير الملفات: %1$s</string>
+    <string name="ollama_gguf_required">اختر ملف نموذج محلياً بأي امتداد. سيُحافَظ على امتداده ويتحقق Ollama من الصيغة المدعومة.</string>
+    <string name="ollama_copying_model">جارٍ نسخ ملف النموذج: %1$s</string>
+    <string name="ollama_model_imported">تم استيراد النموذج واختياره: %1$s</string>
+    <string name="ollama_import_failed">فشل استيراد النموذج: %1$s. تحقق من موافقة KernelSU ومن دعم Ollama لصيغة الملف.</string>
+    <string name="ultron_mode_blue">🔵 الأزرق · الوضع العادي</string>
+    <string name="ultron_mode_red">🔴 الأحمر · الوضع الجاد</string>
+    <string name="ultron_mode_blue_active">تم تفعيل الوضع الأزرق العادي</string>
+    <string name="ultron_mode_red_active">تم تفعيل الوضع الأحمر الجاد</string>
 </resources>

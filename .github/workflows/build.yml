@@ -2,7 +2,7 @@ name: Android Launcher Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/ollama-local-integration]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -38,6 +38,7 @@ jobs:
           gradle-version: '8.7'
 
       - name: Configure persistent ULTRON signing key
+        if: ${{ github.event_name == 'push' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -62,13 +63,13 @@ jobs:
             cat "$RUNNER_TEMP/keytool-error.txt"
             exit 1
           fi
-          printf 'ANDROID_KEYSTORE_FILE=%s\\n' "$RUNNER_TEMP/ultron-signing.jks" >> "$GITHUB_ENV"
-          printf 'ANDROID_KEYSTORE_PASSWORD=%s\\n' "$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          printf 'ANDROID_KEY_ALIAS=%s\\n' "$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          printf 'ANDROID_KEY_PASSWORD=%s\\n' "$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEYSTORE_FILE=%s\n' "$RUNNER_TEMP/ultron-signing.jks" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEYSTORE_PASSWORD=%s\n' "$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEY_ALIAS=%s\n' "$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
+          printf 'ANDROID_KEY_PASSWORD=%s\n' "$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Verify persistent signing configuration on main builds
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        if: ${{ github.event_name == 'push' }}
         env:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -87,13 +88,19 @@ jobs:
         run: gradle assembleDebug
 
       - name: Verify APK signature
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        run: apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT" || { echo "::error::Android SDK path is not configured"; exit 1; }
+          APKSIGNER="$SDK_ROOT/build-tools/34.0.0/apksigner"
+          test -x "$APKSIGNER" || { echo "::error::apksigner was not found at $APKSIGNER"; exit 1; }
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ULTRON-v0.7.0
+          name: ULTRON-v0.7.2
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30

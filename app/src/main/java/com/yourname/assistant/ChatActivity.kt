@@ -2,6 +2,11 @@ package com.yourname.assistant
 
 import android.app.Activity
 import android.content.Intent
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.graphics.Color
 import android.os.Bundle
@@ -37,7 +42,8 @@ class ChatActivity : Activity() {
     private val providers = listOf(
         AiProvider("groq", R.string.provider_groq, "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"),
         AiProvider("gemini", R.string.provider_gemini, "https://generativelanguage.googleapis.com/v1beta/openai", ""),
-        AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", "")
+        AiProvider("xai", R.string.provider_xai, "https://api.x.ai/v1", ""),
+        AiProvider("ollama", R.string.provider_ollama, "http://127.0.0.1:11434", "")
     )
     private val nonChatHints = listOf(
         "whisper", "tts", "orpheus", "guard", "embed",
@@ -57,6 +63,7 @@ class ChatActivity : Activity() {
     private lateinit var scroll: ScrollView
     private var busy = false
     private var pendingScreenshot: String? = null
+    private val PICK_MODEL_FILE = 4107
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -132,11 +139,14 @@ class ChatActivity : Activity() {
         val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val save = button(getString(R.string.chat_save_key))
         val discover = button(getString(R.string.chat_fetch_models))
-        actions.addView(save, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(5) })
-        actions.addView(discover, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(5) })
+        val browse = button(getString(R.string.ollama_browse_model))
+        actions.addView(save, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginEnd = dp(4) })
+        actions.addView(discover, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4); marginEnd = dp(4) })
+        actions.addView(browse, LinearLayout.LayoutParams(0, dp(44), 1f).apply { marginStart = dp(4) })
         root.addView(actions, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
-        save.setOnClickListener { saveKey() }
+        save.setOnClickListener { if (currentProvider().id == "ollama") status.text = getString(R.string.ollama_no_key_needed) else saveKey() }
         discover.setOnClickListener { fetchModels() }
+        browse.setOnClickListener { openModelFilePicker() }
 
         providerSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
@@ -145,6 +155,15 @@ class ChatActivity : Activity() {
                 val savedModel = getSharedPreferences("assistant_chat", MODE_PRIVATE).getString("model_" + provider.id, null)
                 loadModelsFor(provider)
                 keyInput.setText(SecureKeyStore.get(this@ChatActivity, provider.id))
+                val local = provider.id == "ollama"
+                keyInput.visibility = if (local) View.GONE else View.VISIBLE
+                save.visibility = if (local) View.GONE else View.VISIBLE
+                browse.visibility = if (local) View.VISIBLE else View.GONE
+                status.text = if (local) getString(R.string.ollama_local_hint) else getString(R.string.chat_key_storage)
+                if (local) {
+                    // Refresh the installed local model list whenever Ollama is selected.
+                    providerSpinner.post { fetchModels() }
+                }
             }
         }
 
@@ -283,6 +302,33 @@ class ChatActivity : Activity() {
     private fun fetchModels() {
         val provider = currentProvider()
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
+        if (provider.id == "ollama") {
+            setBusy(true, getString(R.string.ollama_fetching))
+            worker.execute {
+                try {
+                    val response = requestOllama("/api/tags", null)
+                    val data = response.optJSONArray("models") ?: JSONArray()
+                    val names = (0 until data.length())
+                        .mapNotNull { data.optJSONObject(it)?.optString("name")?.takeIf { name -> name.isNotBlank() } }
+                        .distinct()
+                    runOnUiThread {
+                        if (names.isEmpty()) setBusy(false, getString(R.string.chat_models_empty))
+                        else {
+                            val current = selectedModel()
+                            val chosen = names.firstOrNull { it == current } ?: names.first()
+                            getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
+                                .putString("models_ollama", JSONArray(names).toString())
+                                .putString("model_ollama", chosen).apply()
+                            setModelOptions(names, chosen)
+                            setBusy(false, getString(R.string.chat_models_found, names.size, chosen))
+                        }
+                    }
+                } catch (e: Exception) {
+                    runOnUiThread { setBusy(false, e.message ?: "Ollama connection failed") }
+                }
+            }
+            return
+        }
         if (key.isBlank()) {
             status.text = getString(R.string.chat_enter_key)
             return
@@ -291,31 +337,119 @@ class ChatActivity : Activity() {
         worker.execute {
             try {
                 val response = request(provider.modelsUrl(), key, null)
-                val data = response.optJSONArray("data")
-                    ?: response.optJSONArray("models")
-                    ?: JSONArray()
+                val data = response.optJSONArray("data") ?: response.optJSONArray("models") ?: JSONArray()
                 val names = (0 until data.length())
                     .mapNotNull { data.optJSONObject(it)?.optString("id") }
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                    .sorted()
+                    .filter { it.isNotBlank() }.distinct().sorted()
                 runOnUiThread {
-                    if (names.isEmpty()) {
-                        setBusy(false, getString(R.string.chat_models_empty))
-                    } else {
+                    if (names.isEmpty()) setBusy(false, getString(R.string.chat_models_empty))
+                    else {
                         val current = selectedModel()
                         val chosen = names.firstOrNull { it == current } ?: names.first()
                         getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
                             .putString("models_" + provider.id, JSONArray(names).toString())
-                            .putString("model_" + provider.id, chosen)
-                            .apply()
+                            .putString("model_" + provider.id, chosen).apply()
                         setModelOptions(names, chosen)
                         setBusy(false, getString(R.string.chat_models_found, names.size, chosen))
                     }
                 }
             } catch (e: Exception) {
+                runOnUiThread { setBusy(false, getString(R.string.chat_models_failed, e.message ?: "network error")) }
+            }
+        }
+    }
+
+    private fun openModelFilePicker() {
+        if (currentProvider().id != "ollama") {
+            status.text = getString(R.string.ollama_browse_only_local)
+            return
+        }
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(intent, PICK_MODEL_FILE)
+        } catch (e: Exception) {
+            status.text = getString(R.string.ollama_picker_failed, e.message ?: "file picker unavailable")
+        }
+    }
+
+    @Deprecated("Legacy result API retained for compatibility with the current Activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_MODEL_FILE || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        val name = queryDisplayName(uri) ?: "local-model"
+        importModelFile(uri, name)
+    }
+
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        } catch (_: Exception) { null }
+    }
+
+    private fun importModelFile(uri: Uri, fileName: String) {
+        val dot = fileName.lastIndexOf('.')
+        val hasExtension = dot > 0 && dot < fileName.lastIndex
+        val rawBase = if (hasExtension) fileName.substring(0, dot) else fileName
+        val extension = if (hasExtension) "." + fileName.substring(dot + 1)
+            .lowercase().replace(Regex("[^a-z0-9]+"), "").take(12) else ""
+        val safeBase = rawBase.lowercase()
+            .replace(Regex("[^a-z0-9._-]+"), "-").trim('-', '.', '_')
+            .take(48).ifBlank { "local-model" }
+        val importId = System.currentTimeMillis().toString()
+        val storedFileName = "ultron-$safeBase-$importId$extension"
+        val modelName = "ultron-$safeBase-$importId:latest"
+        setBusy(true, getString(R.string.ollama_copying_model, fileName))
+        worker.execute {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, storedFileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ULTRON")
+                }
+                val destination = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Could not create a file in Downloads/ULTRON")
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Cannot read the selected file")
+                val output = contentResolver.openOutputStream(destination, "w")
+                    ?: throw IllegalStateException("Cannot write the model file")
+                input.use { source ->
+                    output.use { target ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            target.write(buffer, 0, count)
+                        }
+                        target.flush()
+                    }
+                }
+                val modelPath = "/storage/emulated/0/Download/ULTRON/$storedFileName"
+                val body = JSONObject().put("name", modelName)
+                    .put("modelfile", "FROM $modelPath").put("stream", false)
+                val response = requestOllama("/api/create", body, 6 * 60 * 60 * 1000)
+                val error = response.optString("error")
+                if (error.isNotBlank()) throw IllegalStateException(error)
                 runOnUiThread {
-                    setBusy(false, getString(R.string.chat_models_failed, e.message ?: "network error"))
+                    val prefs = getSharedPreferences("assistant_chat", MODE_PRIVATE)
+                    val cached = try {
+                        val arr = JSONArray(prefs.getString("models_ollama", "[]"))
+                        (0 until arr.length()).map { arr.optString(it) }
+                    } catch (_: Exception) { emptyList() }
+                    val names = (cached + modelName).distinct()
+                    prefs.edit().putString("models_ollama", JSONArray(names).toString())
+                        .putString("model_ollama", modelName).apply()
+                    setModelOptions(names, modelName)
+                    setBusy(false, getString(R.string.ollama_model_imported, modelName))
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    setBusy(false, getString(R.string.ollama_import_failed, e.message ?: "unknown error"))
                 }
             }
         }
@@ -344,42 +478,49 @@ class ChatActivity : Activity() {
         val key = keyInput.text.toString().trim().ifBlank { SecureKeyStore.get(this, provider.id) ?: "" }
         val model = selectedModel()
         val screenImage = pendingScreenshot
-        if (model.isBlank()) {
-            status.text = getString(R.string.chat_pick_model)
-            return
-        }
-        if (key.isBlank()) {
-            status.text = getString(R.string.chat_save_key_first)
-            return
-        }
-        if (SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
+        if (model.isBlank()) { status.text = getString(R.string.chat_pick_model); return }
+        if (provider.id != "ollama" && key.isBlank()) { status.text = getString(R.string.chat_save_key_first); return }
+        if (provider.id != "ollama" && SecureKeyStore.get(this, provider.id).isNullOrBlank()) SecureKeyStore.put(this, provider.id, key)
         getSharedPreferences("assistant_chat", MODE_PRIVATE).edit()
             .putInt("provider_index", providerSpinner.selectedItemPosition)
-            .putString("model_" + provider.id, model)
-            .apply()
+            .putString("model_" + provider.id, model).apply()
         messageInput.setText("")
         pendingScreenshot = null
-        val userBubble = addBubble(if (screenImage != null) "$prompt\\n[Screen image attached]" else prompt, true)
+        val userBubble = addBubble(if (screenImage != null) "$prompt\n[Screen image attached]" else prompt, true)
         history.put(JSONObject().put("role", "user").put("content", prompt))
         setBusy(true, getString(R.string.chat_thinking))
         worker.execute {
             try {
                 val recentMessages = JSONArray()
-                val firstMessage = (history.length() - 20).coerceAtLeast(0)
+                val contextLimit = getSharedPreferences("assistant_chat", MODE_PRIVATE)
+                    .getInt("ollama_context_messages", 20).coerceIn(2, 100)
+                val firstMessage = (history.length() - contextLimit).coerceAtLeast(0)
                 for (index in firstMessage until history.length()) {
                     val item = history.getJSONObject(index)
                     if (screenImage != null && index == history.length() - 1) {
+                        if (provider.id == "ollama") throw IllegalStateException(getString(R.string.ollama_image_not_supported))
                         val content = JSONArray()
-                            .put(JSONObject().put("type", "text").put("text", prompt.ifBlank { "Analyze this phone screen. Describe what is visible and help me with it. Reply in Arabic." }))
+                            .put(JSONObject().put("type", "text").put("text", prompt))
                             .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:image/jpeg;base64,$screenImage")))
                         recentMessages.put(JSONObject().put("role", "user").put("content", content))
                     } else recentMessages.put(item)
                 }
-                val body = JSONObject().put("model", model).put("messages", recentMessages)
-                    .put("temperature", 0.7).put("stream", false)
-                val response = request(provider.chatUrl(), key, body)
-                val answer = response.getJSONArray("choices").getJSONObject(0)
-                    .getJSONObject("message").getString("content")
+                val answer: String
+                if (provider.id == "ollama") {
+                    val localBody = JSONObject().put("model", model).put("messages", recentMessages)
+                        .put("stream", false).put("options", JSONObject()
+                            .put("temperature", 0.7)
+                            .put("num_ctx", getSharedPreferences("assistant_chat", MODE_PRIVATE)
+                                .getInt("ollama_num_ctx", 4096).coerceIn(512, 32768)))
+                    val response = requestOllama("/api/chat", localBody)
+                    answer = response.getJSONObject("message").getString("content")
+                } else {
+                    val body = JSONObject().put("model", model).put("messages", recentMessages)
+                        .put("temperature", 0.7).put("stream", false)
+                    val response = request(provider.chatUrl(), key, body)
+                    answer = response.getJSONArray("choices").getJSONObject(0)
+                        .getJSONObject("message").getString("content")
+                }
                 history.put(JSONObject().put("role", "assistant").put("content", answer))
                 runOnUiThread {
                     addBubble(answer, false)
@@ -389,18 +530,23 @@ class ChatActivity : Activity() {
                 if (history.length() > 0) history.remove(history.length() - 1)
                 runOnUiThread {
                     transcript.removeView(userBubble)
-                    setBusy(false, getString(R.string.chat_request_failed, e.message ?: "unknown error"))
+                    setBusy(false, if (provider.id == "ollama") e.message ?: "Ollama request failed" else getString(R.string.chat_request_failed, e.message ?: "unknown error"))
                 }
             }
         }
     }
 
-    private fun request(url: String, apiKey: String, body: JSONObject?): JSONObject {
+    /** Local loopback first, then the KernelSU/Termux root transport fallback. */
+    private fun requestOllama(path: String, body: JSONObject?, readTimeoutMs: Int = 45000): JSONObject =
+        OllamaHttp.request(path, body, readTimeoutMs)
+
+
+    private fun request(url: String, apiKey: String, body: JSONObject?, readTimeoutMs: Int = 45000): JSONObject {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.requestMethod = if (body == null) "GET" else "POST"
         connection.connectTimeout = 20000
-        connection.readTimeout = 45000
-        connection.setRequestProperty("Authorization", "Bearer $apiKey")
+        connection.readTimeout = readTimeoutMs
+        if (apiKey.isNotBlank()) connection.setRequestProperty("Authorization", "Bearer $apiKey")
         connection.setRequestProperty("Content-Type", "application/json")
         if (body != null) {
             connection.doOutput = true

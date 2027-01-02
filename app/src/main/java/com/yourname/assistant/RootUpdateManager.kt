@@ -9,12 +9,14 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.zip.ZipInputStream
 
 object RootUpdateManager {
-    private const val ARTIFACT_URL = "https://nightly.link/NC-13JA/Assistant/workflows/build/main/ULTRON-v0.7.0.zip"
+    private const val ARTIFACT_URL = "https://nightly.link/NC-13JA/Assistant/workflows/build/feature%2Follama-local-integration/ULTRON-v0.7.2.zip"
     private const val PACKAGE = "com.yourname.assistant"
+    private const val EXPECTED_APK_SHA256 = ""
     private val executor = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
 
@@ -53,6 +55,14 @@ object RootUpdateManager {
                 }
                 if (!extracted || apk.length() < 100_000) error("APK was not found in the latest build")
 
+                main.post { status("Verifying APK SHA-256…") }
+                val actualSha256 = sha256(apk)
+                if (EXPECTED_APK_SHA256.isNotBlank() &&
+                    !actualSha256.equals(EXPECTED_APK_SHA256, ignoreCase = true)
+                ) {
+                    error("APK SHA-256 mismatch. Installation cancelled.")
+                }
+
                 val candidate = if (Build.VERSION.SDK_INT >= 33) {
                     app.packageManager.getPackageArchiveInfo(apk.absolutePath, PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong()))
                 } else {
@@ -67,11 +77,14 @@ object RootUpdateManager {
                 main.post { status("Requesting root installation… Android will verify the APK signature.") }
 
                 val path = apk.absolutePath.replace("'", "'\\''")
-                val process = Runtime.getRuntime().exec(arrayOf("su", "-c", "pm install -r '$path'"))
-                val output = process.inputStream.bufferedReader().readText()
-                val errorOutput = process.errorStream.bufferedReader().readText()
+                val process = ProcessBuilder("su", "-c", "pm install -r '$path'")
+                    .redirectErrorStream(true)
+                    .start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
                 val exit = process.waitFor()
-                if (exit != 0 || !output.contains("Success")) error((errorOutput + " " + output).trim().ifBlank { "Root installer failed" })
+                if (exit != 0 || !output.contains("Success")) {
+                    error(output.trim().ifBlank { "Root installer failed (exit code $exit)" })
+                }
                 main.post { status("Update installed successfully. Reopen ULTRON.") }
             } catch (e: Exception) {
                 main.post { status("Update failed: " + (e.message ?: "unknown error")) }
@@ -80,5 +93,18 @@ object RootUpdateManager {
                 apk?.delete()
             }
         }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

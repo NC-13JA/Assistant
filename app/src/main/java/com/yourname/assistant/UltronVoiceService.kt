@@ -29,9 +29,15 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         const val ACTION_STATUS = "com.yourname.assistant.ULTRON_STATUS"
         const val EXTRA_STATUS = "status"
         const val EXTRA_LEVEL = "level"
+        const val EXTRA_MODE = "mode"
+        const val EXTRA_ANNOUNCE_MODE = "announce_mode"
+        const val ACTION_MODE = "com.yourname.assistant.ULTRON_MODE"
         const val ACTION_STOP = "com.yourname.assistant.ULTRON_STOP"
-        private const val CHANNEL = "ultron_voice"
+        private const val CHANNEL = "ultron_voice_v2"
         private const val NOTIFICATION_ID = 731
+        private const val MAX_SEGMENT_MS = 60_000L
+        private const val SILENCE_FINALIZE_MS = 2_000L
+        private const val SEGMENT_FINALIZE_GRACE_MS = 4_000L
     }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -43,19 +49,48 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private var stopped = false
     private var listening = false
     private var lastNotificationText = ""
+    private var retryCount = 0
+    private var retryPending = false
+    private var seriousMode = false
+    private val segmentTimeout = Runnable {
+        if (!stopped && listening && !busy) {
+            publish("60-second voice segment reached — processing…", .18f)
+            try { recognizer?.stopListening() } catch (_: Exception) {
+                listening = false
+                scheduleListen(recreateRecognizer = true)
+            }
+            handler.postDelayed({
+                if (!stopped && listening && !busy) {
+                    listening = false
+                    try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) { }
+                    recognizer = null
+                    scheduleListen(recreateRecognizer = true)
+                }
+            }, SEGMENT_FINALIZE_GRACE_MS)
+        }
+    }
+    private val modeReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action != ACTION_MODE) return
+            applyMode(intent.getStringExtra(EXTRA_MODE) ?: "normal", intent.getBooleanExtra(EXTRA_ANNOUNCE_MODE, false))
+        }
+    }
 
+    @Suppress("DEPRECATION")
     override fun onCreate() {
         super.onCreate()
         createChannel()
         startForeground(NOTIFICATION_ID, notification("Waiting for “Ultron”"))
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE), RECEIVER_NOT_EXPORTED) else registerReceiver(modeReceiver, android.content.IntentFilter(ACTION_MODE))
+        seriousMode = getSharedPreferences("ultron_modes", MODE_PRIVATE).getString("mode", "normal") == "serious"
         tts = TextToSpeech(this, this)
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            publish("Speech recognition unavailable", 0f)
-            stopSelf()
-            return
+        if (SpeechRecognizer.isRecognitionAvailable(this)) {
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+            listen()
+        } else {
+            publish("Speech recognition unavailable — retrying…", 0f)
+            scheduleListen(recreateRecognizer = true)
         }
-        recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
-        listen()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -63,12 +98,12 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             stopUltron()
             return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+        return START_STICKY
     }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL, "Ultron voice assistant", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL, "ULTRON persistent notifications", NotificationManager.IMPORTANCE_DEFAULT).apply { description = "ULTRON voice assistant status" }
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -76,7 +111,7 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
     private fun notification(message: String): Notification {
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
         return builder.setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Ultron voice mode").setContentText(message).setOngoing(true).build()
+            .setContentTitle("ULTRON voice mode").setContentText(message).setOngoing(true).setCategory(Notification.CATEGORY_SERVICE).setPriority(Notification.PRIORITY_DEFAULT).build()
     }
 
     private fun publish(message: String, level: Float) {
@@ -90,7 +125,17 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun listen() {
         if (stopped || busy || listening) return
+        if (recognizer == null) {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                publish("Speech recognition unavailable — retrying…", 0f)
+                scheduleListen(recreateRecognizer = true)
+                return
+            }
+            recognizer = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+        }
         listening = true
+        handler.removeCallbacks(segmentTimeout)
+        handler.postDelayed(segmentTimeout, MAX_SEGMENT_MS)
         val language = if (Locale.getDefault().language == "ar") "ar-SA" else Locale.getDefault().toLanguageTag()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -101,11 +146,38 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 6500L)
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
+            // Ask the platform recognizer to close a speech segment after 2 seconds of silence.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_FINALIZE_MS)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, SILENCE_FINALIZE_MS)
         }
-        try { recognizer?.startListening(intent) }
-        catch (_: Exception) { listening = false; publish("Speech input stopped. Tap voice mode to retry.", 0f) }
+        try {
+            recognizer?.startListening(intent)
+        } catch (_: Exception) {
+            listening = false
+            scheduleListen(recreateRecognizer = true)
+        }
+    }
+
+    private fun scheduleListen(recreateRecognizer: Boolean = false) {
+        if (stopped || retryPending) return
+        retryPending = true
+        // Keep recovery alive for the whole user-controlled listening session.
+        // Backoff is bounded so transient Android recognizer failures do not permanently stop ULTRON.
+        retryCount = (retryCount + 1).coerceAtMost(6)
+        val delay = (650L * (1L shl (retryCount - 1))).coerceAtMost(30_000L)
+        publish("Speech recognition reconnecting (attempt $retryCount)…", 0f)
+        handler.postDelayed({
+            retryPending = false
+            if (stopped) return@postDelayed
+            if (recreateRecognizer) {
+                try { recognizer?.cancel() } catch (_: Exception) { }
+                try { recognizer?.destroy() } catch (_: Exception) { }
+                recognizer = if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                    SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(listener) }
+                } else null
+            }
+            listen()
+        }, delay)
     }
 
     private val listener = object : RecognitionListener {
@@ -115,15 +187,19 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onError(error: Int) {
+            handler.removeCallbacks(segmentTimeout)
             listening = false
             if (!stopped) {
-                // Do not loop rapidly on recognizer errors: repeated sessions cause repeated system beeps.
-                publish("Voice standby paused. Tap Ultron to resume.", 0f)
-                stopSelf()
+                // Recognition windows end on silence and may report transient errors during app changes.
+                publish("Voice standby — reconnecting…", 0f)
+                scheduleListen(recreateRecognizer = error == SpeechRecognizer.ERROR_CLIENT ||
+                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY)
             }
         }
         override fun onResults(results: Bundle?) {
+            handler.removeCallbacks(segmentTimeout)
             listening = false
+            retryCount = 0
             val words = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.maxByOrNull { it.length }.orEmpty().lowercase(Locale.ROOT).trim()
             handle(words)
@@ -167,18 +243,99 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
                 awake = true
                 say(if (Locale.getDefault().language == "ar") "أنا معك، كيف أساعدك؟" else "I'm here. How can I help?")
             } else {
-                publish("Ultron was not detected. Tap voice mode to try again.", 0f)
-                stopSelf()
+                publish("Waiting for “Ultron”", .05f)
+                scheduleListen()
             }
             return
         }
         if (text.isBlank()) { listen(); return }
         if (wakeWord(text) && normalize(text).let { it == "ultron" || it == "اولترون" || it == "الترون" }) {
-            say(if (Locale.getDefault().language == "ar") "تفضل، أنا أسمعك." else "I'm listening.")
+            say(if (isArabic(text)) "تفضل، أنا أسمعك. قل ما تريد فحصه أو تنفيذه." else "I'm listening. Tell me what you want me to check or do.")
             return
         }
-        if (openRequestedApp(text)) return
-        ask(text)
+
+        when (UltronCommandRouter.resolve(text)) {
+            UltronCommandRouter.Action.STOP -> stopUltron()
+            UltronCommandRouter.Action.GREETING ->
+                say(if (isArabic(text)) "أهلاً، أنا معك. ما الذي تريدني أن أفعله؟" else "Hello. I'm ready. What would you like me to do?")
+            UltronCommandRouter.Action.RED_MODE -> applyMode("serious", announce = true)
+            UltronCommandRouter.Action.BLUE_MODE -> applyMode("normal", announce = true)
+            UltronCommandRouter.Action.FULL_SCAN,
+            UltronCommandRouter.Action.ERROR_SCAN,
+            UltronCommandRouter.Action.ROOT_CHECK,
+            UltronCommandRouter.Action.MEMORY_CHECK,
+            UltronCommandRouter.Action.STORAGE_CHECK,
+            UltronCommandRouter.Action.CPU_CHECK,
+            UltronCommandRouter.Action.BATTERY_CHECK,
+            UltronCommandRouter.Action.NETWORK_CHECK,
+            UltronCommandRouter.Action.LOG_CHECK -> runDeviceCheck(text, UltronCommandRouter.resolve(text))
+            UltronCommandRouter.Action.OPEN_APP -> openRequestedApp(text)
+            UltronCommandRouter.Action.CHAT -> ask(text)
+        }
+    }
+
+    /**
+     * Voice requests reach the same read-only diagnostic collector used by the diagnostics screen.
+     * Shell commands are fixed in DeviceLogAnalyzer; neither speech nor model output can supply shell text.
+     */
+    private fun runDeviceCheck(spoken: String, action: UltronCommandRouter.Action) {
+        if (busy) return
+        busy = true
+        val label = when (action) {
+            UltronCommandRouter.Action.ROOT_CHECK -> "Root / KernelSU"
+            UltronCommandRouter.Action.MEMORY_CHECK -> "RAM / memory"
+            UltronCommandRouter.Action.STORAGE_CHECK -> "Storage"
+            UltronCommandRouter.Action.CPU_CHECK -> "CPU"
+            UltronCommandRouter.Action.BATTERY_CHECK -> "Battery"
+            UltronCommandRouter.Action.NETWORK_CHECK -> "Network"
+            UltronCommandRouter.Action.LOG_CHECK -> "System logs"
+            else -> "Full device diagnostics"
+        }
+        publish(if (isArabic(spoken)) "بدأ فحص $label وجمع بيانات حقيقية من الهاتف…" else "Running $label check and collecting live device data…", .2f)
+        worker.execute {
+            val report = try {
+                when (action) {
+                    UltronCommandRouter.Action.FULL_SCAN,
+                    UltronCommandRouter.Action.ERROR_SCAN -> DeviceLogAnalyzer.collect()
+                    UltronCommandRouter.Action.ROOT_CHECK -> DeviceLogAnalyzer.quickCheck("root_check")
+                    UltronCommandRouter.Action.MEMORY_CHECK -> DeviceLogAnalyzer.quickCheck("memory_check")
+                    UltronCommandRouter.Action.STORAGE_CHECK -> DeviceLogAnalyzer.quickCheck("storage_check")
+                    UltronCommandRouter.Action.CPU_CHECK -> DeviceLogAnalyzer.quickCheck("cpu_check")
+                    UltronCommandRouter.Action.BATTERY_CHECK -> DeviceLogAnalyzer.quickCheck("battery_check")
+                    UltronCommandRouter.Action.NETWORK_CHECK -> DeviceLogAnalyzer.quickCheck("network_check")
+                    UltronCommandRouter.Action.LOG_CHECK -> DeviceLogAnalyzer.quickCheck("log_check")
+                    else -> "No diagnostic action was selected."
+                }
+            } catch (e: Exception) {
+                "Diagnostic collection failed: ${e.message ?: e.javaClass.simpleName}"
+            }
+            handler.post {
+                if (stopped) return@post
+                val analysisPrompt = if (isArabic(spoken)) {
+                    "نفّذ الآن تحليل نتائج الفحص الفعلية التالية. اذكر ما تم فحصه، حالة Root، الأخطاء المؤكدة، التحذيرات، وما يحتاج إلى تحقق. لا تفترض وجود مشكلة من دون دليل، ولا تقترح أو تنفذ تغييرات على النظام."
+                } else {
+                    "Analyze the actual device-check results below. State what was checked, root status, confirmed errors, warnings, and what needs verification. Do not infer faults without evidence and do not suggest or perform system modifications."
+                }
+                ask(analysisPrompt, report)
+            }
+        }
+    }
+
+    private fun handleModeCommand(spoken: String): Boolean {
+        val n = normalize(spoken)
+        val red = listOf("serious mode", "red mode", "activate red", "deep mode", "الوضع الجاد", "الوضع الاحمر", "النظام الاحمر", "فعل الوضع الجاد", "شغل الوضع الاحمر").any { n.contains(normalize(it)) }
+        val blue = listOf("normal mode", "blue mode", "activate blue", "الوضع العادي", "الوضع الازرق", "النظام الازرق", "فعل الوضع العادي", "شغل الوضع الازرق").any { n.contains(normalize(it)) }
+        if (!red && !blue) return false
+        applyMode(if (red) "serious" else "normal", announce = true)
+        return true
+    }
+
+    private fun applyMode(mode: String, announce: Boolean) {
+        seriousMode = mode == "serious"
+        getSharedPreferences("ultron_modes", MODE_PRIVATE).edit().putString("mode", mode).apply()
+        publish(if (seriousMode) "RED · SERIOUS MODE" else "BLUE · NORMAL MODE", .18f)
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_MODE, mode))
+        if (announce) say(if (seriousMode) { if (Locale.getDefault().language == "ar") "تم تفعيل الوضع الأحمر. سأتعامل مع طلباتك بجدية." else "Red serious mode activated. I will handle your requests in serious mode." } else { if (Locale.getDefault().language == "ar") "تم تفعيل الوضع الأزرق. عدنا إلى الوضع العادي." else "Blue normal mode activated. Back to normal mode." })
     }
 
     private fun openRequestedApp(spoken: String): Boolean {
@@ -222,12 +379,12 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
             return true
         }
         try {
-            awake = false
-            stopped = true
-            recognizer?.cancel()
             publish(if (isArabic(spoken)) "جارٍ فتح $target" else "Opening $target", 0f)
+            try { recognizer?.cancel() } catch (_: Exception) { }
+            listening = false
             startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            stopSelf()
+            // Keep ULTRON awake and listening while the requested app is in foreground.
+            scheduleListen()
         } catch (_: Exception) {
             stopped = false
             say(if (isArabic(spoken)) "تعذر فتح التطبيق." else "I couldn't open that app.")
@@ -237,47 +394,89 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
 
     private fun isArabic(text: String) = text.any { it in '\u0600'..'\u06FF' }
 
-    private fun ask(prompt: String) {
+    private fun ask(prompt: String, deviceReport: String? = null) {
         busy = true
         publish(if (isArabic(prompt)) "جارٍ التفكير…" else "Thinking…", .25f)
         worker.execute {
             try {
                 val prefs = getSharedPreferences("assistant_chat", MODE_PRIVATE)
-                val provider = prefs.getInt("provider_index", 0).coerceIn(0, 2)
-                val ids = listOf("groq", "gemini", "xai")
-                val bases = listOf("https://api.groq.com/openai/v1", "https://generativelanguage.googleapis.com/v1beta/openai", "https://api.x.ai/v1")
+                val provider = prefs.getInt("provider_index", 0).coerceIn(0, 3)
+                val ids = listOf("groq", "gemini", "xai", "ollama")
+                val bases = listOf(
+                    "https://api.groq.com/openai/v1",
+                    "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "https://api.x.ai/v1",
+                    "http://localhost:11434"
+                )
                 val id = ids[provider]
-                val model = prefs.getString("model_$id", null).orEmpty().ifBlank { if (id == "groq") "llama-3.3-70b-versatile" else "" }
+                val local = id == "ollama"
+                val model = prefs.getString("model_$id", null).orEmpty()
+                    .ifBlank { if (id == "groq") "llama-3.3-70b-versatile" else "" }
                 val key = SecureKeyStore.get(this, id).orEmpty()
-                if (key.isBlank() || model.isBlank()) throw IllegalStateException("Configure an API key and model in Assistant Chat.")
-                val languageRule = if (isArabic(prompt)) "The user is speaking Arabic. You MUST answer entirely in clear natural Arabic. Do not switch to English unless explicitly asked." else "Reply in the language used by the user."
-                val body = JSONObject().put("model", model).put("messages", JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", "You are Ultron, a helpful voice assistant. $languageRule Be concise and useful."))
-                    .put(JSONObject().put("role", "user").put("content", prompt)))
-                val conn = URL(bases[provider] + "/chat/completions").openConnection() as HttpURLConnection
-                conn.requestMethod = "POST"; conn.connectTimeout = 18000; conn.readTimeout = 45000
-                conn.setRequestProperty("Authorization", "Bearer $key")
-                conn.setRequestProperty("Content-Type", "application/json"); conn.doOutput = true
-                conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                val code = conn.responseCode
-                val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
-                conn.disconnect()
-                if (code !in 200..299) throw IllegalStateException("HTTP $code")
-                val answer = JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                if (model.isBlank() || (!local && key.isBlank())) {
+                    throw IllegalStateException("Configure your AI provider in Assistant Chat.")
+                }
+                val languageRule = if (isArabic(prompt))
+                    "The user is speaking Arabic. Answer entirely in clear natural Arabic."
+                else "Reply in the language used by the user."
+                val systemInstruction = "You are ULTRON, a capable Android voice assistant. $languageRule " +
+                    "For ordinary questions, answer helpfully. Device actions are performed only by the app's fixed, read-only diagnostic tools. " +
+                    "Never claim to have checked, changed, opened, fixed, or executed anything unless the app supplies an actual result. " +
+                    "When device diagnostic data is supplied, analyze only that evidence, separate confirmed findings from possible causes, explain unavailable permissions clearly, and never invent values. " +
+                    "Do not output shell commands, do not request arbitrary command execution, and do not recommend destructive changes as an automatic fix."
+                val messages = JSONArray()
+                    .put(JSONObject().put("role", "system").put("content", systemInstruction))
+                    .put(JSONObject().put("role", "user").put("content",
+                        if (deviceReport.isNullOrBlank()) prompt
+                        else prompt + "\\n\\n[ACTUAL DEVICE DIAGNOSTIC RESULTS — READ ONLY]\\n" + deviceReport.take(12000)))
+                val body = JSONObject().put("model", model).put("messages", messages)
+                if (local) body.put("stream", false)
+                val endpoint = bases[provider] + if (local) "/api/chat" else "/chat/completions"
+                val parsed = if (local) {
+                    OllamaHttp.request("/api/chat", body, 120000)
+                } else {
+                    val conn = URL(endpoint).openConnection() as HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.connectTimeout = 18000
+                    conn.readTimeout = 120000
+                    if (key.isNotBlank()) conn.setRequestProperty("Authorization", "Bearer $key")
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    conn.doOutput = true
+                    conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val code = conn.responseCode
+                    val raw = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                    conn.disconnect()
+                    if (code !in 200..299) throw IllegalStateException("HTTP $code: " + raw.take(300))
+                    JSONObject(raw)
+                }
+                val answer = if (local) parsed.getJSONObject("message").getString("content")
+                    else parsed.getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
                 handler.post { say(answer) }
             } catch (e: Exception) {
-                handler.post { say(if (isArabic(prompt)) "حدث خطأ أثناء تنفيذ الطلب: ${e.message ?: "فشل الاتصال"}" else "Request failed: ${e.message ?: "network error"}") }
+                handler.post {
+                    say(if (isArabic(prompt)) "حدث خطأ أثناء تنفيذ الطلب: ${e.message ?: "فشل الاتصال"}"
+                        else "Request failed: ${e.message ?: "network error"}")
+                }
             }
         }
     }
 
     private fun say(text: String) {
         if (stopped) return
+        // Never leave the recognizer active while ULTRON is speaking (prevents self-capture).
+        if (listening) {
+            try { recognizer?.cancel() } catch (_: Exception) { }
+            listening = false
+        }
+        handler.removeCallbacks(segmentTimeout)
         busy = true
         publish(text, .55f)
         val engine = tts
         if (engine == null) { busy = false; listen(); return }
         if (isArabic(text)) engine.language = Locale("ar") else engine.language = Locale.getDefault()
+        engine.setPitch(if (seriousMode) 0.86f else 1.0f)
+        engine.setSpeechRate(if (seriousMode) 0.92f else 1.0f)
         val result = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "ultron-${System.currentTimeMillis()}")
         if (result == TextToSpeech.ERROR) { busy = false; listen() }
     }
@@ -307,7 +506,9 @@ class UltronVoiceService : Service(), TextToSpeech.OnInitListener {
         stopSelf()
     }
 
+    @Suppress("DEPRECATION")
     override fun onDestroy() {
+        try { unregisterReceiver(modeReceiver) } catch (_: Exception) { }
         stopped = true
         handler.removeCallbacksAndMessages(null)
         try { recognizer?.cancel(); recognizer?.destroy() } catch (_: Exception) { }
