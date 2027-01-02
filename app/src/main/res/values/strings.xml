@@ -90,4 +90,8 @@
     <string name="ollama_copying_model">Copying model file: %1$s</string>
     <string name="ollama_model_imported">Model imported and selected: %1$s</string>
     <string name="ollama_import_failed">Model import failed: %1$s. Check KernelSU approval and that Ollama supports this file format.</string>
+    <string name="ultron_mode_blue">🔵 Blue · Normal mode</string>
+    <string name="ultron_mode_red">🔴 Red · Serious mode</string>
+    <string name="ultron_mode_blue_active">Blue normal mode active</string>
+    <string name="ultron_mode_red_active">Red serious mode active</string>
 </resources>
