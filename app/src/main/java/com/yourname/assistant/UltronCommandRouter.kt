@@ -82,10 +82,16 @@ internal object UltronCommandRouter {
                 "البطارية تنفد بسرعة", "الجهاز يعيد التشغيل", "التطبيقات تنهار",
                 "phone is slow", "my phone is lagging", "phone keeps freezing",
                 "phone is overheating", "battery drains fast", "apps keep crashing",
-                "my phone has a problem", "what is wrong with my phone"))
+                "my phone has a problem", "what is wrong with my phone", "check my device for errors",
+                "my phone is not working", "my device is malfunctioning", "diagnose my device",
+                "اريد فحص الهاتف", "اريدك تفحص الهاتف", "قم بفحص الهاتف", "افحص جهازي",
+                "شوف مشاكل الهاتف", "حلل مشاكل الهاتف", "الهاتف فيه مشكلة",
+                "فيه مشكلة في الهاتف", "الهاتف لا يعمل بشكل طبيعي", "هاتفي بطيء",
+                "ليش الهاتف بطيء", "لماذا الهاتف بطيء"))
             return Action.FULL_SCAN
 
-        if (hasAny(n, "افتح ", "شغل ", "قم بفتح ", "open ", "launch ", "start app "))
+        if (listOf("افتح", "شغل", "قم بفتح", "open", "launch", "start app")
+                .any { n.startsWith(normalize(it) + " ") })
             return Action.OPEN_APP
 
         return Action.CHAT
