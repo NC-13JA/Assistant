@@ -492,7 +492,9 @@ class ChatActivity : Activity() {
         worker.execute {
             try {
                 val recentMessages = JSONArray()
-                val firstMessage = (history.length() - 20).coerceAtLeast(0)
+                val contextLimit = getSharedPreferences("assistant_chat", MODE_PRIVATE)
+                    .getInt("ollama_context_messages", 20).coerceIn(2, 100)
+                val firstMessage = (history.length() - contextLimit).coerceAtLeast(0)
                 for (index in firstMessage until history.length()) {
                     val item = history.getJSONObject(index)
                     if (screenImage != null && index == history.length() - 1) {
@@ -506,7 +508,10 @@ class ChatActivity : Activity() {
                 val answer: String
                 if (provider.id == "ollama") {
                     val localBody = JSONObject().put("model", model).put("messages", recentMessages)
-                        .put("stream", false).put("options", JSONObject().put("temperature", 0.7))
+                        .put("stream", false).put("options", JSONObject()
+                            .put("temperature", 0.7)
+                            .put("num_ctx", getSharedPreferences("assistant_chat", MODE_PRIVATE)
+                                .getInt("ollama_num_ctx", 4096).coerceIn(512, 32768)))
                     val response = requestOllama("/api/chat", localBody)
                     answer = response.getJSONObject("message").getString("content")
                 } else {
