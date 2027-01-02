@@ -27,6 +27,7 @@ internal object OllamaHttp {
         val url = base + path
         val started = System.nanoTime()
         var phase = "connect"
+        var reachedOllama = false
         var connection: HttpURLConnection? = null
         try {
             connection = URL(url).openConnection() as HttpURLConnection
@@ -49,17 +50,17 @@ internal object OllamaHttp {
             }
             phase = "read"
             val code = connection.responseCode
+            reachedOllama = true
             Log.i(TAG, "request address=$url phase=$phase http=$code reachedOllama=true elapsedMs=${elapsedMs(started)}")
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
             if (code !in 200..299) throw IllegalStateException("Ollama HTTP $code: " + raw.take(1200))
             return JSONObject(raw)
         } catch (e: IllegalStateException) {
-            val reached = e.message?.startsWith("Ollama HTTP ") == true
-            Log.e(TAG, "request address=$url phase=$phase reachedOllama=$reached elapsedMs=${elapsedMs(started)} error=${e.javaClass.simpleName}: ${e.message}", e)
+            Log.e(TAG, "request address=$url phase=$phase reachedOllama=$reachedOllama elapsedMs=${elapsedMs(started)} error=${e.javaClass.simpleName}: ${e.message}", e)
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "request address=$url phase=$phase reachedOllama=false elapsedMs=${elapsedMs(started)} error=${e.javaClass.simpleName}: ${e.message}", e)
+            Log.e(TAG, "request address=$url phase=$phase reachedOllama=$reachedOllama elapsedMs=${elapsedMs(started)} error=${e.javaClass.simpleName}: ${e.message}", e)
             throw IllegalStateException("تعذر الاتصال بخادم Ollama على $url أثناء مرحلة $phase: ${e.message ?: e.javaClass.simpleName}", e)
         } finally {
             connection?.disconnect()
@@ -116,7 +117,7 @@ internal object OllamaHttp {
             throw IllegalStateException("Root Ollama request timed out")
         }
         val output = process.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val marker = "\\n__ULTRON_HTTP__:"
+        val marker = "\n__ULTRON_HTTP__:"
         val markerIndex = output.lastIndexOf(marker)
         if (process.exitValue() != 0 || markerIndex < 0) {
             throw IllegalStateException(output.takeLast(1200).ifBlank { "Root curl failed with exit ${process.exitValue()}" })
